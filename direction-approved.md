@@ -75,3 +75,18 @@ v1 备份为 `index-fusion-v1.html`；v2 为正式交付 `index-fusion.html`。
 - `python tools/deploy_oss.py --lab` 发布到 `esp32-lab-hk`：旧版自动备份 `.workbuddy/backups/oss/esp32-lab-hk.20261129-202519.index.html`（2397 KB）；线上回读 md5 `7f1714eb…` 与本地一致（2485979 字节，gzip 传输 867 KB）。
 - 验收：`lab/tests/test_lab.py --live https://lab.ydtgo.top/` 29 项全过（含 3 项线上冒烟）；深链 `#/lessons/42` 正确落在「42 录音机：把 I2S 采样打包成 WAV」并高亮左列。
 - 主站 `esp32.ydtgo.top` 仍是旧版 `index.html`（融合版 `index-fusion.html` 未发布），两边现在的关系是：子站浅色新版 + 主站旧版，等主站上新后即统一。
+
+## 追加决策 · 主站发布融合版，两站统一浅色新版（2026-11-29）
+
+用户：「发主站吧，两站统一成浅色新版」。
+
+发布链路调整：`tools/deploy_oss.py` 的 main 目标本地文件由 `index.html` 改为 `index-fusion.html`（键仍是桶根 `index.html`）。`index.html` 保留为上一版线上快照，同时被 `tests/test_site.py`（79 项）当夹具用，不再发布——它仍是 14 节旧结构，融合版是 12 节（env/wizard/path 合并为 routes），直接替换会让整套结构测试失效。
+发布前修一处断链：融合版页脚「实验区」原为相对链接 `lab/`（OSS 桶根只有 index.html，必然 404），改绝对地址 `https://lab.ydtgo.top/`。
+
+发布与验收：
+- `python tools/deploy_oss.py --main`：旧版备份 `.workbuddy/backups/oss/esp32-handbook-hk.20261129-203311.index.html`（1170 KB）；回读 md5 `db4f29c6…` = 本地，1730475 字节（gzip 传输 674 KB）。
+- 线上冒烟：title 正确；9 个带 id 区块（chips/routes/lab-stage/ai/video/buy/res/pit/support）齐全；「46 个实验 / 26 条资源 / 支持这个项目 / Needle 三路线 / AI 六坑 / 版本提醒 / 9 语言说明 / 页脚判据句」全部命中；无相对链接残留；`#support` 有目标。
+- 逐语言自检 `?langtest`：9 语言 title 与 h1 全对（en「One Chip, From Flashing LEDs to Mass-Produced HMIs」、zh-TW/ja/ko/es/pt/fr/ru 均本地化）。
+- 链接：页脚实验区 → lab.ydtgo.top 200；主站 `#support` 200（子站页脚仍指向它）。
+- 旧锚点 `#env/#wizard/#path` 已随三节合并消失，仓库内除 OSS 备份外无引用。
+- `tests/test_site.py` 79 项仍全绿（针对未发布的 index.html 夹具）。
