@@ -317,3 +317,58 @@ v1 备份为 `index-fusion-v1.html`；v2 为正式交付 `index-fusion.html`。
 `esp32-handbook-hk.20261129-224110.index.html`（1197 KB）。
 
 **遗留清单：320px 一项销账。** 之前记的「320 改动前后都是 zh 327/305，不在范围」已过时。
+
+## 追加决策 · 子站加「支持这个项目」弹层（2026-11-29）
+
+用户：「现在 support 区块只在主站上有，子站能不能也加这么 support 区块？」
+
+### 一、为什么不是「再插一个 section」
+
+子站是固定高度的应用外壳：`main{height:calc(100vh - 54px - 30px)}`，桌面端整页不滚动，
+三个面板各自内部滚动。在 `<footer>` 前插一个正常文档流的 section 会把页脚顶出首屏、
+把 `calc()` 算好的面板高度全部撑破。
+
+所以做成**弹层**：语义是同一个 support 区块（标题 + 导语 + 两张卡 + 打赏 + 二维码），
+但以 `position:fixed` 覆盖层呈现，不参与主布局。页脚原有的「支持这个项目」从
+「跳主站 #support」改成「就地打开弹层」，`href` 仍指向主站，脚本没跑时退化为普通链接。
+
+### 二、内容与译文
+
+- 15 条文案里 **12 条直接复用主站 #support 的中文原文与 9 语译文**（`SP1/SP3–SP6/SP8–SP11/SP13–SP15`），
+  从主站的 base `b`（英文）与 7 个 `MULTI[lg].b` 里取，保证两站措辞一致。
+- **3 条按子站语景改写**并新译 8 种语言：
+  - 导语「这个实验室没有广告…」（主站是「这本手册…」）
+  - 反馈卡「课程里的接线或数值不对…」（主站是「表格里的参数不对…」，子站没有表格）
+  - 打赏段「实验室免费、也没有广告…」
+- 另加 1 条无障碍标签「关闭」（`aria-label`），9 语齐备。
+- 二维码直接复用主站那张（同一收款码），base64 72 KB 内联，子站体积 2457 → 2521 KB。
+
+### 三、i18n 机制：加一个 `data-i18n-html`
+
+子站的 `applyStatic()` 用 `el.textContent = tr(key)`，带 `<b>` 的条目（「更多内容」「站点一直在线」）
+会被抹平成纯文本。所以在 `data-i18n` / `data-i18n-ph` 之外补了两种：
+
+- `data-i18n-html`：缓存 `innerHTML`，切语言时写回 `innerHTML`（保留加粗）
+- `data-i18n-aria`：改写 `aria-label`（关闭按钮）
+
+词条走 `Object.assign(window.I18N.t, …)` / `Object.assign(window.I18N.MULTI[lg].t, …)` 追加，
+插在 `/* I18N_MULTI:END */` 之后，**不改动原有 1173 条字典**，避免像上次那样误把键当值替换。
+
+### 四、交互
+
+- 打开：点页脚链接；关闭：`×`、ESC、点遮罩三路都行，关闭后焦点回trigger。
+- 窄屏：`≤560px` 两列卡片与打赏块并成一列，二维码移到文字下方。
+- 标题行 + 关闭按钮做成 `position:sticky` 的 `.sup-head`，弹层内部滚动时「×」不会滚出视口
+  （390×800 下实测 `scrollHeight 1134 / clientHeight 774`，滚动 360 后按钮位置不变）。
+- 打开时 `body.sup-open{overflow:hidden}`，避免背景跟着滚。
+
+### 五、验收
+
+- headless 实测 9 语言：弹层均能打开、ESC 均能关闭；en/ko/es/pt/fr/ru 弹层内**中文 0 字**，
+  ja/繁中/简中出现汉字属正常；`<b>` 保留；`aria-label` 随语言变（Close/關閉/閉じる/…）。
+- 标签闭合检查 `unclosed: []`，页面加载 console error 0 条。
+- 新增 `TestLabSupport`（5 项）：弹层标记与默认收起、页脚入口 `href` 回退主站且 `preventDefault`、
+  16 个键在英文 + 7 语言全有译文、二维码与三个外链在位、`data-i18n-html` 未被 textContent 抹平。
+- 全套 **90 项**通过（原 85 + 5）。
+- 发布：`esp32-lab-hk` md5 `9f3195190728` / 2581884 字节，与本地逐字节一致；
+  旧版备份 `.workbuddy/backups/oss/esp32-lab-hk.20261129-225418.index.html`（2428 KB）。

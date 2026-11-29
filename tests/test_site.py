@@ -34,6 +34,7 @@ from urllib.parse import urlparse, parse_qs, unquote
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "index.html"
 HARNESS = ROOT / "tests" / "harness.html"
+LAB = ROOT / "lab" / "index.html"   # 子站 lab.ydtgo.top 的发布源
 LIVE_URL = "https://esp32.ydtgo.top/"
 
 SRC = SITE.read_text(encoding="utf-8")
@@ -587,6 +588,73 @@ def get_multi(i18n=None):
             if depth == 0:
                 return json.loads(SRC[i:k + 1])
     return None
+
+
+class TestLabSupport(unittest.TestCase):
+    """子站的支持弹层（lab/index.html）。
+
+    子站是 100vh 应用外壳，塞不下长页面区块，所以同一套内容做成了弹层，
+    由页脚「支持这个项目」打开。文案与主站 #support 同源，但子站的 i18n 是
+    「中文原文当键 + data-i18n 换 textContent」，带 <b> 的两条改走
+    data-i18n-html（innerHTML），否则加粗会被抹平。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.src = LAB.read_text(encoding="utf-8")
+        i = cls.src.index("window.I18N = ") + len("window.I18N = ")
+        cls.base, _ = json.JSONDecoder().raw_decode(cls.src[i:])
+        j = cls.src.index("window.I18N.MULTI = ") + len("window.I18N.MULTI = ")
+        cls.multi, _ = json.JSONDecoder().raw_decode(cls.src[j:])
+        # 支持弹层的词条是追加式 Object.assign，单独从源码里解出来合并
+        pat = re.compile(r'Object\.assign\(window\.I18N(?:\.MULTI\["([^"]+)"\])?\.t,\s*')
+        for m in pat.finditer(cls.src):
+            obj, _ = json.JSONDecoder().raw_decode(cls.src[m.end():])
+            if m.group(1) is None:
+                cls.base["t"].update(obj)
+            else:
+                cls.multi.setdefault(m.group(1), {}).setdefault("t", {}).update(obj)
+        a = cls.src.index('id="supOvl"')
+        b = cls.src.index('<footer id="labFoot">')
+        cls.seg = cls.src[a:b]
+
+    def test_modal_markup(self):
+        self.assertIn('role="dialog"', self.seg)
+        self.assertIn('aria-modal="true"', self.seg)
+        self.assertIn('id="supOvl" hidden', self.src, "弹层默认应收起")
+        self.assertIn('id="supOpen"', self.src, "页脚缺少打开弹层的入口")
+        self.assertIn('class="sup-head"', self.seg, "标题与关闭按钮应在同一条吸顶行")
+
+    def test_footer_link_falls_back_to_main_site(self):
+        """脚本没跑时仍是普通链接，跳主站 #support，不会变成死按钮。"""
+        m = re.search(r'<a id="supOpen"[^>]*href="([^"]+)"', self.src)
+        self.assertIsNotNone(m)
+        self.assertEqual(m.group(1), "https://esp32.ydtgo.top/#support")
+        self.assertIn('e.preventDefault()', self.src)
+
+    def test_every_key_translated(self):
+        keys = set(re.findall(r'data-i18n="([^"]+)"', self.seg))
+        keys |= set(re.findall(r'data-i18n-html="([^"]+)"', self.seg))
+        keys |= set(re.findall(r'data-i18n-aria="([^"]+)"', self.seg))
+        self.assertGreaterEqual(len(keys), 15, f"弹层词条只剩 {len(keys)} 条？")
+        miss_en = [k for k in keys if k not in self.base["t"]]
+        self.assertEqual(miss_en, [], f"缺英文：{miss_en}")
+        for lg in ("zh-TW", "ja", "ko", "es", "pt", "fr", "ru"):
+            miss = [k for k in keys if k not in self.multi[lg]["t"]]
+            self.assertEqual(miss, [], f"{lg} 缺译文（会回落成中文）：{miss}")
+
+    def test_qr_and_links(self):
+        seg = self.seg
+        self.assertIn('class="sup-qr"', seg)
+        self.assertRegex(seg, r'src="data:image/png;base64,[A-Za-z0-9+/=]{1000,}"')
+        for url in ("github.com/oracis/esp32-handbook", "github.com/oracis/esp32-handbook/discussions",
+                    "ko-fi.com/robinzhou"):
+            self.assertIn(url, seg, f"弹层缺少链接 {url}")
+
+    def test_inline_tags_not_flattened(self):
+        """带 <b> 的条目必须走 innerHTML，否则 applyStatic 的 textContent 会抹平标签。"""
+        self.assertIn('document.querySelectorAll("[data-i18n-html]")', self.src)
+        self.assertEqual(self.seg.count("data-i18n-html="), 2)
 
 
 class TestHtmlSanity(unittest.TestCase):
