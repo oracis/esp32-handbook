@@ -59,3 +59,7 @@ v1 备份为 `index-fusion-v1.html`；v2 为正式交付 `index-fusion.html`。
 
 新增内容全部沿用线上 i18n 键（data-l10n：A8/A9/A10、SP1–SP15、FT1–FT8、L30/L48/L71–L73），9 语言切换下与线上同译文；译文片段里的原站类名（`.ai-h`/`.cost-h`/`.pit-item`/`.cp`/`.bom`）已补对应样式，复制按钮改事件委托以兼容 `.cp`。
 验收：`python tools/sync_fusion_from_live.py --check` 输出「正文文案与线上一致」；`python tests/test_site.py` 79 项全绿；逐区块 headless 截图（zh/en/ru/ja）核对版式。
+
+## 追加决策 · 删除「资料来源」区块（2026-11-29）
+
+用户要求删掉末节「资料来源」（13 号区块，10 条外链清单）。该节是融合版独有、线上 `index.html` 里没有的内容，直接整节移除即可，不影响与线上的一致性。删后 `.band` 共 12 节（编号 CSS 计数器自动变 01–12），页脚紧接「支持这个项目」之后；导航本就无入口，无需改锚点。
