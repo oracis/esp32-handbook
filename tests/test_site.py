@@ -823,6 +823,18 @@ class TestRuntime(unittest.TestCase):
         bad = {lg: n for lg, n in cov.items() if n}
         self.assertEqual(bad, {}, "这些语言的文本节点没有译文，会回落成中文: %s" % bad)
 
+    def test_nav_fits_without_scrolling(self):
+        """顶栏在 960–1280px、9 种语言下都不许出现横向滚动或被裁切。
+
+        原断点 900px 只够覆盖到 900：901–1199 之间单行放不下（日语需 864px、
+        俄语 784px），.nav-links 靠 overflow-x 滚动，最右的「支持」要拖才看得到。
+        """
+        self._skip_if_no_results()
+        self.assertEqual(self.R["counts"].get("nav_cases"), 45, "应覆盖 9 语言 × 5 宽度")
+        self.assertTrue(self.R["checks"].get("nav_no_scroll"),
+                        "顶栏在某些语言/宽度下仍需横向滚动或被裁：%s"
+                        % (self.R["lists"].get("nav_bad"),))
+
     def test_copy_button_label_localized(self):
         """复制按钮的「已复制」原来是脚本里写死的中文，切英文后点一次就变回中文。"""
         self._skip_if_no_results()

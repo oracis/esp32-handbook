@@ -424,13 +424,6 @@ footer .legal{font-size:12px;color:var(--ink-3);margin-top:14px;max-width:90ch}
   .wrap,.nav-in{padding-left:20px;padding-right:20px}
   .titlezone{padding:32px 30px 26px}
   .band{padding:30px 30px 34px}
-  /* 中屏也用双行导航，避免菜单横向滚动条 */
-  .nav-in{flex-wrap:wrap;gap:0;height:auto;padding-top:10px;padding-bottom:8px}
-  .logo{flex:1}
-  .lang-sw{order:1}
-  .nav-links{order:2;flex:1 0 100%;margin-left:0;margin-top:8px;gap:14px;flex-wrap:wrap;overflow-x:visible;white-space:normal;padding-bottom:2px}
-  .nav-links a{font-size:13.5px;padding:3px 0}
-  section{scroll-margin-top:104px}
   .table-stage{grid-template-columns:1fr}
   .specimen{border-left:0;border-top:1px solid var(--line);padding:14px 0 0;display:flex;align-items:center;gap:16px;justify-content:flex-end}
   .specimen svg{width:96px}
@@ -444,6 +437,26 @@ footer .legal{font-size:12px;color:var(--ink-3);margin-top:14px;max-width:90ch}
   .twocol>div{padding:14px 0;border-right:0;border-bottom:1px solid var(--line-soft)}
   .cases{grid-template-columns:1fr 1fr}
   .cost .cr{grid-template-columns:1fr 120px 76px;gap:8px}
+}
+
+/* 中屏导航（1181–1279）：单行还放得下，但要压一压间距才稳。
+   11 个标签里日语最长（单行需 864px），俄语次之（784px）。 */
+@media(max-width:1279px){
+  .nav-links{gap:12px}
+  .nav-links a{font-size:12.5px}
+}
+
+/* 中屏导航（≤1180）：单行无论怎么压都放不下日语/俄语，改双行。
+   原来这个断点设在 900，导致 901–1199px 之间顶栏要横向滚动才能看到「支持」。
+   断点取 1180 是因为：压过间距后最长语种单行需 ≈753px，可用宽度 ≈ 视口 − 350px，
+   1180 − 350 = 830 已够，再往下就换成双行更省事。 */
+@media(max-width:1180px){
+  .nav-in{flex-wrap:wrap;gap:0;height:auto;padding-top:10px;padding-bottom:8px}
+  .logo{flex:1}
+  .lang-sw{order:1}
+  .nav-links{order:2;flex:1 0 100%;margin-left:0;margin-top:8px;gap:14px;flex-wrap:wrap;overflow-x:visible;white-space:normal;padding-bottom:2px}
+  .nav-links a{font-size:13.5px;padding:3px 0}
+  section{scroll-margin-top:104px}
 }
 @media(max-width:560px){
   body{font-size:16px}
