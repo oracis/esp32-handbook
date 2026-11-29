@@ -119,3 +119,48 @@ v1 备份为 `index-fusion-v1.html`；v2 为正式交付 `index-fusion.html`。
 已知遗留（未在本次处理）：
 - 决策器结果面板（`#wzOut`）由脚本用中文拼字符串，其它语言下仍是中文（只有点选项后出现）。
 - 900–1150px 区间顶栏本就靠横向滚动（设计如此，断点 900 才换行），非本次引入。
+
+## 追加决策 · 决策器面板多语言 + i18n 死词条清理（2026-11-29）
+
+用户：先选「补全决策器多语言（推荐）」，再选「一起清掉」无用词条。
+
+### 一、`#wzOut` 为什么一直是中文
+
+`apply(lang)` 只改两类东西：`[data-l10n]` 块的 `innerHTML`，以及**加载时**用 TreeWalker 收集的那批文本节点。
+`renderWz()` 是点选项后重新 `innerHTML` 拼出来的，节点是新的、从没进过 `textNodes`，所以任何语言下都是中文。
+同理，复制按钮的 `btn.textContent = '已复制'` 写死在脚本里，切英文后点一次就永久变回「复制」。
+
+### 二、做法：新增 `window.I18N.WZ`（不动原有 t / b）
+
+- 在 `<!-- I18N_MULTI:END -->` 之后注入 `<script id="i18n-wz">`，`window.I18N.WZ = {zh, en, zh-TW, ja, ko, es, pt, fr, ru}`，**9 语言 × 30 条**。
+- `renderWz()` 改为查表：`wzLang()` 读 `documentElement.lang`（zh-CN → `zh`，缺则回落 zh），`wz(key, lang)` 逐级回落，`wzEsc()` 转义后拼 HTML。
+- `recs` 只留 `chip`（芯片名是产品名，不译），8 组「第一块板 / 为什么」整段搬进 WZ。
+- `apply()` 末尾加 `if(window.__wzRender) window.__wzRender();`——切语言时已选结果立即重刷，不用重新点。
+- 复制按钮：首次点击记下 `btn.dataset.lbl`（当前语言的原标签），`done()` 用 `wz('copied')`，1.8s 后回写原标签而不是硬编码「复制」；失败文案也走 `wz('copy_fail')`。
+- 不塞进 `t`/`b` 的原因：那两本字典被「死键为 0」的测试盯着，WZ 是运行时代码文案，两套用途分开更清楚。
+
+### 三、死词条清理
+
+口径：
+- `b`：只装 `data-l10n` 块译文，键必须与页面上的块一一对应。实测 162 个键里只有 32 个被引用，**130 个是归档旧版（14 节结构）的块译文**。
+- `t`：键就是页面中文原文。用浏览器实测真实文本节点判定（静态正则会受 `<br>`、实体、空白折叠干扰），得 **60 条**已不在页面上（导航旧标签「开发环境」「学习路线」「产品实例」、旧 WEEK 标题、视频卡副标题、CASE 标题等）。
+- 同时从 base 与 7 个 MULTI 语言字典删除（en 那本本来就没有这些键）。
+
+结果：`b` 162 → 32，`t` 330 → 270；文件 **1762003 → 1224619 字节（-525 KB，-30.5%）**，线上页面渲染无任何变化。
+
+### 四、测试
+
+81 项（加 `--live` 共 85 项）：
+- 新增 `test_wizard_result_is_localized`：harness 新增 9c 步，中文先选好一组，再依次切 en/ja/ko/es/pt/fr/ru/zh-TW，断言面板里不出现简体中文独有锚点（`第一块板`、`为什么：`；「走量提示」简繁同形不能用作判据），并核对 en/ja/ru/繁中各自的关键词；切回简中要有中文。
+- 新增 `test_no_dead_i18n_keys`：harness 用浏览器真实文本节点回报 `dead_t` 与各语言缺译数，两者必须为 0（「站内支持 9 种语言：…」那句按设计不翻译，两处都已排除）。
+- 新增 `test_copy_button_label_localized`：英文下复制按钮标签无中文，且源码里不许再有写死的 `已复制`。
+- `test_no_orphan_b_keys` / `test_t_keys_appear_in_document`：基线棘轮（130 / 59）改成**卡死为 0**；`test_t_b_dicts_exist` 增加「b 键数 == data-l10n 块数」。
+- 删掉 `BASELINE_UNUSED_B` / `BASELINE_DEAD_T` 两个常量。
+
+### 五、发布
+
+`python tools/deploy_oss.py --main`：旧版备份 `esp32-handbook-hk.20261129-211942.index.html`（1691 KB）；回读 md5 `c03a191c6e66` = 本地，1224619 字节。
+
+---
+
+**遗留清单更新：`#wzOut` 中文问题已解决，此项销账。** 900–1150px 顶栏横向滚动属设计行为，保留。

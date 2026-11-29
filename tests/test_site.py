@@ -40,9 +40,7 @@ SRC = SITE.read_text(encoding="utf-8")
 # 融合版只给 9 个区块加了 id（cases / code / gloss 三个 band 无 id），顺序即页面顺序
 EXPECT_SECTIONS = ["chips", "routes", "lab-stage", "ai", "video", "buy", "res", "pit", "support"]
 EXPECT_SECTION_TOTAL = 12          # 含 3 个无 id 的 band
-# 词表与归档旧版共用，历史遗留的死键按基线守住，防止继续堆积
-BASELINE_UNUSED_B = 130            # b 字典中未被 data-l10n 引用的键
-BASELINE_DEAD_T = 59               # t 字典中页面上已不存在的键
+# 2026-11 已清空旧版遗留的死词条（原 130 个 b / 59 个 t），现在卡死为 0
 
 CHROME_CANDIDATES = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
@@ -206,7 +204,8 @@ class TestI18NStatic(unittest.TestCase):
         self.assertIn("t", self.d)
         self.assertIn("b", self.d)
         self.assertGreater(len(self.d["t"]), 100)
-        self.assertGreater(len(self.d["b"]), 50)
+        # b 只装 data-l10n 块译文，块数就是键数（2026-11 清掉 130 条旧版遗留后从 162 降到 32）
+        self.assertEqual(len(self.d["b"]), len(set(re.findall(r'data-l10n="([^"]+)"', SRC))))
 
     def test_every_l10n_key_in_b(self):
         keys = set(re.findall(r'data-l10n="([^"]+)"', SRC))
@@ -215,19 +214,15 @@ class TestI18NStatic(unittest.TestCase):
                          f"data-l10n 键缺 en 块翻译（切换英文会永久停留在中文）: {missing}")
 
     def test_no_orphan_b_keys(self):
-        """b 字典里的无用词条按基线守住。
+        """b 字典与 data-l10n 块必须一一对应，不留死词条。
 
-        融合版的正文翻译主要走 TreeWalker（t 字典）+ MULTI，只有 32 个块用
-        data-l10n；b 里 130 个键是归档旧版（14 节结构）遗留的块译文，删掉会
-        丢失后续复用价值，因此保留但设上限：新增内容请用 data-l10n 引用已有
-        键，不要往 b 里堆死词条。
+        2026-11 清掉了归档旧版（14 节结构）遗留的 130 条块译文：融合版的正文
+        翻译已全部改走 TreeWalker（t 字典）+ MULTI，b 里只剩 32 个仍被引用的块。
         """
         keys = set(re.findall(r'data-l10n="([^"]+)"', SRC))
-        orphan = set(self.d["b"]) - keys
-        self.assertLessEqual(
-            len(orphan), BASELINE_UNUSED_B,
-            f"b 字典无人引用的键从 {BASELINE_UNUSED_B} 涨到 {len(orphan)}，"
-            f"新增词条请同时用 data-l10n 引用，或更新基线")
+        orphan = sorted(set(self.d["b"]) - keys)
+        self.assertEqual(orphan, [],
+                         f"b 字典有 {len(orphan)} 个键没有任何 data-l10n 引用: {orphan[:6]}")
 
     def test_en_values_contain_no_cjk(self):
         def cjk(s):
@@ -247,11 +242,11 @@ class TestI18NStatic(unittest.TestCase):
         self.assertEqual(dead, [], f"永远不会命中的 t 键: {dead[:5]}")
 
     def test_t_keys_appear_in_document(self):
-        """t 键统计页面实际文案覆盖率（死键设基线守住）。
+        """t 键必须对得上页面上的真实文案，不留死键。
 
-        融合版的 t 字典与归档旧版共用（导航「开发环境」「学习路线」等旧标签
-        已不存在），因此不再要求 100% 命中；真正的一致性由运行时
-        `test_en_residue` 把关（切英文后不许留中文）。
+        2026-11 清掉 60 条（导航旧标签「开发环境」「学习路线」、旧 WEEK 标题、
+        视频卡副标题等）。运行时还有更严的一道：harness 用浏览器真实文本节点
+        复核同一件事（counts.dead_t 必须为 0）。
         """
         text = html_mod.unescape(re.sub(r"<script.*?</script>", "", SRC, flags=re.S))
 
@@ -260,9 +255,8 @@ class TestI18NStatic(unittest.TestCase):
 
         nodes = {norm(c) for c in re.split(r"<[^>]+>", text) if norm(c)}
         dead = [k for k in self.d["t"] if norm(k) not in nodes]
-        self.assertLessEqual(
-            len(dead), BASELINE_DEAD_T,
-            f"t 字典中页面上不存在的键从 {BASELINE_DEAD_T} 涨到 {len(dead)}: {dead[:6]}")
+        self.assertEqual(dead, [],
+                         f"t 字典有 {len(dead)} 个键在页面上找不到: {[k[:20] for k in dead[:6]]}")
 
 
 class TestRvPitfall(unittest.TestCase):
@@ -755,6 +749,23 @@ class TestRuntime(unittest.TestCase):
         self.assertTrue(c.get("wz_battery_h2"), "电池场景应推 H2 并说明蓝牙情况")
         self.assertTrue(c.get("wz_bigdisp_p4"), "大屏应推 P4 且提示无射频")
 
+    def test_wizard_result_is_localized(self):
+        """#wzOut 由脚本 innerHTML 拼出，不在 TreeWalker 收录范围，
+        必须单独查 I18N.WZ；否则非中文语言下会蹦出中文。"""
+        self._skip_if_no_results()
+        c, counts = self.R["checks"], self.R["counts"]
+        self.assertTrue(c.get("wz_zh_baseline"), "中文下应有「第一块板」「走量提示」")
+        self.assertTrue(c.get("wz_no_zh_left"),
+                        "切到其它语言后结果面板仍有简体中文：%s"
+                        % (self.R["lists"].get("wz_zh_left"),))
+        self.assertTrue(c.get("wz_en_kw"), "英文结果缺「First board」「Volume note」")
+        self.assertTrue(c.get("wz_ja_kw"), "日文结果缺「最初のボード」")
+        self.assertTrue(c.get("wz_ru_kw"), "俄文结果缺「Первая плата」")
+        self.assertTrue(c.get("wz_tw_kw"), "繁中结果缺「第一塊板」")
+        self.assertTrue(c.get("wz_back_zh"), "切回简中后面板未恢复中文")
+        self.assertIn("ESP32-S3", counts.get("wz_en_text", ""),
+                      "切语言后面板应保留已选结果（芯片名）")
+
     def test_chip_filter(self):
         self._skip_if_no_results()
         c = self.R["counts"]
@@ -796,7 +807,30 @@ class TestRuntime(unittest.TestCase):
     def test_i18n_dict_sizes_runtime(self):
         self._skip_if_no_results()
         self.assertGreater(self.R["counts"].get("i18n_t", 0), 100)
-        self.assertGreater(self.R["counts"].get("i18n_b", 0), 50)
+        # b 只剩 data-l10n 块译文，数量等于块数
+        self.assertGreaterEqual(self.R["counts"].get("i18n_b", 0), 30)
+
+    def test_no_dead_i18n_keys(self):
+        """死词条清理后卡死为 0：t 键必须对得上浏览器里的真实文本节点，
+        且 9 种语言对页面上每个中文节点都要有译文（不许回落到中文）。"""
+        self._skip_if_no_results()
+        counts = self.R["counts"]
+        self.assertEqual(counts.get("dead_t"), 0,
+                         "t 字典里有页面上不存在的键: %s"
+                         % [k[:18] for k in self.R["lists"].get("dead_t", [])[:6]])
+        cov = counts.get("missing_by_lang") or {}
+        self.assertTrue(cov, "harness 未回报各语言缺译数")
+        bad = {lg: n for lg, n in cov.items() if n}
+        self.assertEqual(bad, {}, "这些语言的文本节点没有译文，会回落成中文: %s" % bad)
+
+    def test_copy_button_label_localized(self):
+        """复制按钮的「已复制」原来是脚本里写死的中文，切英文后点一次就变回中文。"""
+        self._skip_if_no_results()
+        self.assertTrue(self.R["checks"].get("copy_label_localized"),
+                        "英文下复制按钮标签仍是中文：%r"
+                        % self.R["counts"].get("copy_label_en"))
+        self.assertNotIn("textContent = '\u5df2\u590d\u5236'", SRC,
+                         "脚本里还有写死的「已复制」，应改查 I18N.WZ")
 
 
 # ================================================================ C. 在线

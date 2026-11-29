@@ -81,6 +81,46 @@
       /* 文本节点覆盖：融合版按 TreeWalker 逐节点查字典（MULTI[lang].t → 英文
          基础字典），静态无法判断覆盖率，改为切到英文后直接数中文残留（见第 9 步） */
 
+      /* i18n 死键与覆盖率：以浏览器真实文本节点为准（静态正则会被 <br>、
+         实体、空白折叠影响，只能估）。此刻 lang=zh-CN，节点值即中文原文。 */
+      var CJKX = /[\u4e00-\u9fff]/;
+      var nodeSet = {}, nw = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, null, false), nn;
+      while ((nn = nw.nextNode())){
+        var vv = nn.nodeValue;
+        if (!vv || !CJKX.test(vv)) continue;
+        var pp = nn.parentNode;
+        if (pp && (pp.nodeName === 'SCRIPT' || pp.nodeName === 'STYLE')) continue;
+        /* 语言菜单里是 9 种语言的原生写法（简体中文/日本語…），按设计保留 */
+        if (pp && pp.closest && pp.closest('.langBox')) continue;
+        var sk2 = false, p3 = nn.parentNode;
+        while (p3 && p3 !== doc.body){
+          if (p3.nodeType === 1 && p3.hasAttribute && p3.hasAttribute('data-l10n')) { sk2 = true; break; }
+          p3 = p3.parentNode;
+        }
+        if (sk2) continue;
+        nodeSet[vv.trim()] = 1;
+      }
+      R.counts.text_keys = Object.keys(nodeSet).length;
+      var deadT = Object.keys(ET).filter(function(k){ return !nodeSet[k]; });
+      R.counts.dead_t = deadT.length;
+      R.lists.dead_t = deadT;
+      /* 每种语言的缺译数：页面上的中文键在该语言字典和基础字典里都找不到 */
+      var MM = D.MULTI || {}, cov = {}, missKeys = [];
+      Object.keys(MM).forEach(function(lg){
+        var miss = 0;
+        for (var kk in nodeSet){
+          /* 「站内支持 9 种语言：…” 是在列各语言原生写法，按设计不翻译 */
+          if (kk.indexOf('站内支持') === 0) continue;
+          if (!(MM[lg].t && MM[lg].t[kk]) && !ET[kk]) {
+            miss++;
+            if (lg === 'en' && missKeys.length < 10) missKeys.push(kk.slice(0, 60));
+          }
+        }
+        cov[lg] = miss;
+      });
+      R.lists.missing_keys = missKeys;
+      R.counts.missing_by_lang = cov;
+
       /* 锚点可达 */
       var dead = $$('.nav-links a').map(function(a){ return a.getAttribute('href'); })
         .filter(function(h){ return h && h.charAt(0) === '#' && !$(h); });
@@ -213,6 +253,11 @@
         R.lists.en_residue = res.slice(0, 8);
         R.checks.en_no_residue = res.length === 0;
 
+        /* 复制按钮标签也走字典；点过之后回写的文字不许变回中文 */
+        var cb = doc.querySelector('.codebox .copy, .codebox .cp');
+        R.counts.copy_label_en = cb ? (cb.textContent || '').trim() : null;
+        R.checks.copy_label_localized = !!cb && !CJK.test(cb.textContent || '');
+
         click($('#langMenu [data-lang="zh-CN"]')); // back zh
         setTimeout(next, 60);
       }, 60);
@@ -233,6 +278,42 @@
       R.checks.wz_battery_h2 = /ESP32-H2/.test(out()) && /必须要蓝牙/.test(out());
       wz('purpose', 'bigdisp');
       R.checks.wz_bigdisp_p4 = /ESP32-P4/.test(out()) && /协处理器/.test(out());
+      setTimeout(next, 30);
+    },
+
+    /* 9c. 决策器多语言：中文先选好一组，再切 8 种语言，验证 apply() 会重刷面板
+       且结果里不再出现简体中文（#wzOut 是脚本拼的，不在 TreeWalker 收录范围内） */
+    function(next){
+      var wzo = function(){ return $('#wzOut').innerText.replace(/\s+/g, ' ').trim(); };
+      var pick = function(lg){ click($('#langMenu [data-lang="' + lg + '"]')); };
+      var opt = function(key, val){ click(doc.querySelector('.wz-opts[data-key="' + key + '"] .wz-opt[data-v="' + val + '"]')); };
+
+      pick('zh-CN');
+      opt('purpose', 'learn'); opt('scale', 'mass');
+      var zh = wzo();
+      R.checks.wz_zh_baseline = /第一块板/.test(zh) && /走量提示/.test(zh);
+
+      /* 简体中文独有的锚点：「块/么」在繁中是「塊/麼」，而「走量提示」两版同形，
+         不能拿它区分，故用「第一块板」「为什么：」做判据 */
+      var ZH_ONLY = /第一块板|为什么：/;
+      var seen = {}, bad = [];
+      ['en', 'ja', 'ko', 'es', 'pt', 'fr', 'ru', 'zh-TW'].forEach(function(lg){
+        pick(lg);
+        var t = wzo();
+        seen[lg] = t;
+        if (ZH_ONLY.test(t)) bad.push(lg + '|' + t.slice(0, 50));
+      });
+      R.checks.wz_no_zh_left = bad.length === 0;
+      if (bad.length) R.lists.wz_zh_left = bad;
+
+      R.checks.wz_en_kw = /First board/.test(seen.en || '') && /Volume note/.test(seen.en || '');
+      R.checks.wz_ja_kw = /最初のボード/.test(seen.ja || '');
+      R.checks.wz_ru_kw = /Первая плата/.test(seen.ru || '');
+      R.checks.wz_tw_kw = /第一塊板/.test(seen[('zh' + '-TW')] || '');
+      R.counts.wz_en_text = (seen.en || '').slice(0, 240);
+
+      pick('zh-CN');
+      R.checks.wz_back_zh = /第一块板/.test(wzo());
       setTimeout(next, 30);
     },
 
