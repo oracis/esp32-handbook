@@ -682,6 +682,44 @@ class TestLabSupport(unittest.TestCase):
         self.assertRegex(self.src, r'\.sup-head::before\{left:-16px;right:-16px;top:-20px;height:20px\}',
                          "≤560 断点的 padding 是 20/16，伪元素数值要跟着改")
 
+    def test_header_support_entry(self):
+        """顶栏「支持」入口与页脚同开一个弹层，且保留 href 作无 JS 回退。"""
+        m = re.search(r'<a class="sup-entry" id="supOpenTop"[^>]*>', self.src)
+        self.assertIsNotNone(m, "顶栏缺少支持入口")
+        tag = m.group(0)
+        self.assertIn('data-sup-open', tag)
+        self.assertIn('href="https://esp32.ydtgo.top/#support"', tag)
+        self.assertIn('data-i18n-aria="支持这个项目"', tag)
+        # 两个入口共用一套绑定，关掉后焦点要回到点开的那个
+        self.assertIn('querySelectorAll("[data-sup-open]")', self.src)
+        self.assertIn("lastTrigger", self.src)
+        # 页脚那条也必须挂同一个钩子，否则把 footer 入口悄悄打死
+        self.assertRegex(self.src, r'<a id="supOpen"[^>]*data-sup-open')
+
+    def test_header_support_keys_translated(self):
+        """顶栏新增的 3 个键（支持 / 课程 / 工作台）9 语齐全。"""
+        keys = ["支持", "课程", "工作台"]
+        miss = [k for k in keys if k not in self.base["t"]]
+        self.assertEqual(miss, [], f"缺英文：{miss}")
+        for lg in ("zh-TW", "ja", "ko", "es", "pt", "fr", "ru"):
+            miss = [k for k in keys if k not in self.multi[lg]["t"]]
+            self.assertEqual(miss, [], f"{lg} 缺译文（会回落成中文）：{miss}")
+
+    def test_header_compresses_before_scrolling(self):
+        """顶栏压缩梯度：≤860 丢 logo 副标、≤620 丢语言名、≤560 换短标签。
+
+        修复前 pt@320 溢出 204px；且 ≤860 是 `overflow-x:auto`，本身就让顶栏横向滚，
+        顺带把语言下拉裁掉（overflow-x 非 visible 时 overflow-y 计算成 auto）。
+        """
+        self.assertRegex(self.src, r'@media\(max-width:860px\)\{[^@]*overflow:visible')
+        self.assertRegex(self.src, r'\.logo>span\{display:none\}')
+        self.assertRegex(self.src, r'#langBtn \.lname\{display:none\}')
+        self.assertIn('.modeSw .m-short{display:none}', self.src)
+        self.assertRegex(self.src, r'@media\(max-width:560px\)\{[^@]*\.modeSw \.m-long\{display:none\}')
+        # 模式按钮的 aria 仍是全称，短标签只影响视觉
+        self.assertRegex(self.src, r'data-mode="course"[^>]*aria-label="零基础课程"')
+        self.assertRegex(self.src, r'data-mode="wb"[^>]*aria-label="进阶工作台"')
+
 
 class TestHtmlSanity(unittest.TestCase):
     def test_tag_balance(self):
@@ -767,6 +805,66 @@ def _run_harness():
 
 
 _HARNESS_CACHE = None
+
+
+_LAB_HEAD_CACHE = None
+
+
+def _run_lab_head():
+    """量子站顶栏在 9 语言 × 5 宽度下是否横向溢出。
+
+    一个 iframe 反复改宽度 + 切语言，比开 45 个窗口快得多。修复前最差是
+    pt@320 溢出 204px（`overflow-x:auto` 把它藏成「可以横向滚」，实际用户看到的是
+    语言按钮被推出屏幕、下拉被裁掉）。
+    """
+    global _LAB_HEAD_CACHE
+    if _LAB_HEAD_CACHE is not None:
+        return _LAB_HEAD_CACHE
+    exe = chrome_path()
+    if not exe:
+        _LAB_HEAD_CACHE = None
+        return None
+    langs = ["zh", "en", "zh-TW", "ja", "ko", "es", "pt", "fr", "ru"]
+    widths = [320, 390, 560, 700, 860]
+    cases = [[w, lg] for w in widths for lg in langs]
+    page = """<!doctype html><meta charset="utf-8">
+<style>html,body{margin:0}iframe{border:0;display:block;width:320px;height:600px}
+#PROBE{position:fixed;left:-9999px}</style>
+<iframe id="f" src="__SRC__"></iframe><div id="PROBE">pending</div>
+<script>
+var cases=__CASES__, res=[], i=0, f=document.getElementById('f');
+function step(){
+  if(i>=cases.length){ document.getElementById('PROBE').textContent='J='+JSON.stringify(res); return; }
+  var w=cases[i][0], lg=cases[i][1]; i++;
+  f.style.width=w+'px';
+  var d=f.contentDocument;
+  var b=d.querySelector("#langMenu [data-lang='"+lg+"']");
+  if(b) b.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+  setTimeout(function(){
+    var h=d.querySelector('header');
+    res.push({w:w,lang:lg,sw:h.scrollWidth,cw:h.clientWidth,over:h.scrollWidth-h.clientWidth});
+    step();
+  }, 250);
+}
+f.onload=function(){ setTimeout(step, 500); };
+</script>"""
+    page = page.replace("__SRC__", LAB.as_uri()).replace("__CASES__", json.dumps(cases))
+    with tempfile.TemporaryDirectory(prefix="esp32labhead_") as td:
+        p = os.path.join(td, "p.html")
+        with open(p, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(page)
+        cmd = [exe, "--headless=new", "--disable-gpu", "--hide-scrollbars",
+               "--allow-file-access-from-files", "--no-first-run",
+               "--user-data-dir=" + os.path.join(td, "ud"),
+               "--virtual-time-budget=30000", "--dump-dom",
+               "file:///" + p.replace("\\", "/")]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=300, errors="replace")
+        m = re.search(r'<div id="PROBE">(.*?)</div>', r.stdout, re.S)
+        if not m or "J=" not in m.group(1):
+            _LAB_HEAD_CACHE = []
+            return _LAB_HEAD_CACHE
+        _LAB_HEAD_CACHE = json.loads(html_mod.unescape(m.group(1)).split("J=", 1)[1])
+        return _LAB_HEAD_CACHE
 
 
 def _run_langtest():
@@ -994,6 +1092,29 @@ class TestRuntime(unittest.TestCase):
                         % self.R["counts"].get("copy_label_en"))
         self.assertNotIn("textContent = '\u5df2\u590d\u5236'", SRC,
                          "脚本里还有写死的「已复制」，应改查 I18N.WZ")
+
+
+class TestLabHeaderRuntime(unittest.TestCase):
+    """子站顶栏 9 语言 × 5 宽度不许横向溢出（加了「支持」入口之后更紧）。
+
+    这不是纯静态能守住的：modeSw 的宽度随译文长度变（`Banco de trabalho avançado`
+    334px vs `零基础课程` 165px），只有真跑一遍才知道哪一档被挤爆。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.R = _run_lab_head()
+
+    def test_probe_ran(self):
+        if not self.R:
+            self.skipTest("headless Chrome 未产出结果")
+        self.assertEqual(len(self.R), 45, "应覆盖 9 语言 × 5 宽度")
+
+    def test_header_never_overflows(self):
+        if not self.R:
+            self.skipTest("headless Chrome 未产出结果")
+        bad = [(x["w"], x["lang"], x["over"]) for x in self.R if x["over"] > 0]
+        self.assertEqual(bad, [], f"顶栏仍要横向滚（宽/语言/超出px）：{bad}")
 
 
 # ================================================================ C. 在线
