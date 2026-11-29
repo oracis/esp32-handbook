@@ -656,6 +656,32 @@ class TestLabSupport(unittest.TestCase):
         self.assertIn('document.querySelectorAll("[data-i18n-html]")', self.src)
         self.assertEqual(self.seg.count("data-i18n-html="), 2)
 
+    def test_back_to_top_button(self):
+        """弹层内回顶按钮：默认收起、只按面板 scrollTop 判定、点击平滑滚回顶部。
+
+        判据必须是 .sup-panel 的 scrollTop（弹层自己滚），不是 document 的滚动静止值；
+        否则长页面滚到底再开弹层，按钮会一进来就亮着。
+        """
+        self.assertRegex(self.seg, r'id="supTop"[^>]*\bhidden\b', "按钮应默认收起")
+        self.assertIn('class="sup-top"', self.seg)
+        self.assertIn('data-i18n-aria="回到顶部"', self.seg, "回顶按钮缺 aria 键（9 语种要靠它）")
+        self.assertRegex(self.src, r'\.sup-top\[hidden\]\{display:none\}')
+        self.assertRegex(self.src, r'panel\.scrollTop\s*>\s*180')
+        self.assertIn("panel.scrollTo({ top: 0", self.src)
+        self.assertIn("prefers-reduced-motion: reduce", self.src, "应尊重系统的减少动效")
+        # 位置按面板矩形算，断点变化后面板宽高变了也对得上
+        self.assertIn("getBoundingClientRect()", self.src)
+
+    def test_sticky_head_covers_padding_band(self):
+        """滚动容器带 padding 时 sticky 只贴到 padding 内边缘，顶部那条会漏出内容。
+
+        实测（390 宽）：panel.top=12、head.top=33，差 21px ≈ padding-top。
+        所以 .sup-head 需要一个 -26px / -20px 的伪元素把这条补成面板底色。
+        """
+        self.assertRegex(self.src, r'\.sup-head::before\{[^}]*top:-26px[^}]*height:26px[^}]*background:var\(--panel\)')
+        self.assertRegex(self.src, r'\.sup-head::before\{left:-16px;right:-16px;top:-20px;height:20px\}',
+                         "≤560 断点的 padding 是 20/16，伪元素数值要跟着改")
+
 
 class TestHtmlSanity(unittest.TestCase):
     def test_tag_balance(self):
