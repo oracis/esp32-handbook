@@ -90,3 +90,32 @@ v1 备份为 `index-fusion-v1.html`；v2 为正式交付 `index-fusion.html`。
 - 链接：页脚实验区 → lab.ydtgo.top 200；主站 `#support` 200（子站页脚仍指向它）。
 - 旧锚点 `#env/#wizard/#path` 已随三节合并消失，仓库内除 OSS 备份外无引用。
 - `tests/test_site.py` 79 项仍全绿（针对未发布的 index.html 夹具）。
+
+## 追加决策 · 旧版归档、融合版接管 index.html、测试迁到新结构（2026-11-29）
+
+用户：「把 index.html 改名归档，测试套件也改到新版结构」。
+
+文件：
+- `index.html`（14 节旧版）→ `archive/index-v1-2026-11.html`，只留档，不再发布、不再被测试引用。
+- `index-fusion.html` → `index.html`：仓库首页 = 线上发布源 = 测试对象，三者同一份文件。
+- `tools/sync_fusion_from_live.py` → `archive/tools/`（融合版上线后该一次性同步脚本退役）。
+- `tools/deploy_oss.py` main 目标改回 `index.html`。
+
+测试改造（79 → 78 项；加 `--live` 共 82 项）：
+- 区块：`EXPECT_SECTIONS` = 融合版 9 个带 id 的区块（chips/routes/lab-stage/ai/video/buy/res/pit/support），另断言 section 总数 12（含 cases/code/gloss 三个无 id 的 band）；匹配不再依赖属性顺序。
+- 锚点：目标 id 直接取自页面（`#wizard`/`#path`/`#lab` 等是区块内小节 id）。
+- 词表：`b` 未引用键 130、`t` 死键 59 改为基线棘轮（词表与归档旧版共用，删掉会丢复用价值）；真正的译文一致性交给运行时「切英文后零中文残留」。
+- 采购分组 `.buy-g` → `.bg-group`；复制按钮改「每个 codebox 恰好一个 .cp/.copy」（两种类名并存，JS 事件委托统一处理）。
+- 决策器 `var DB` → `var recs`，断言改为实际推荐（S3 N16R8 / 走量提示 / H2 蓝牙说明 / P4 协处理器）——旧版「H2+需要蓝牙改推 C6」的规则在融合版里没有。
+- 实验区 `#labs` → `#lab-stage`；LBWHOLE 整块译文已不存在，改按 46 条课程标题逐条核对 9 语言词条（纯 ASCII 标签如「I²C · SSD1306」不要求译文）。
+- 脚本块 4 → 3；`.rv` 只剩 4 个遗留类且无隐藏样式（融合版没有滚动显现），删掉显现用例，改为「遗留 .rv 不得带 opacity:0」。
+- harness：英文残留实测替代旧 TreeWalker 覆盖率；视频第 10 张兜底卡 `data-k="all"` 恒显示计入预期；决策器步骤挪到英文检测之后，避免它写进 `#wzOut` 的中文污染统计。
+
+顺手修的真问题：
+1. 390px 下视频卡 6px 横向溢出：grid 子项 `min-width:auto` 被 `.vid-f` 的 nowrap 文本撑破 → `.vid>div{min-width:0}`。
+2. 4 条缺译文案补齐 9 语言：导航「支持」、「版本这件事，别抄旧教程。」、「每课都可点开直达实验室」、「全部 26」。
+3. 11 个导航标签重译（只改值不改键）：「实验台」原译 Development Board（错译）、「踩坑」→ Montez sur le piège、ru「Восьминедельный маршрут」，1440px 下 ja/fr/ru/es/pt 顶栏超出容器、要横向滚动才看得到「支持」。改后 9 语言在 1280/1440 实测 579–784px，全部一屏放全。
+
+已知遗留（未在本次处理）：
+- 决策器结果面板（`#wzOut`）由脚本用中文拼字符串，其它语言下仍是中文（只有点选项后出现）。
+- 900–1150px 区间顶栏本就靠横向滚动（设计如此，断点 900 才换行），非本次引入。
