@@ -712,7 +712,11 @@ class TestLabSupport(unittest.TestCase):
         顺带把语言下拉裁掉（overflow-x 非 visible 时 overflow-y 计算成 auto）。
         """
         self.assertRegex(self.src, r'@media\(max-width:860px\)\{[^@]*overflow:visible')
-        self.assertRegex(self.src, r'\.logo>span\{display:none\}')
+        # 副标在 760 才收：761–860 是平板宽度，放得下就留着
+        self.assertRegex(self.src, r'@media\(max-width:760px\)\{[^@]*\.logo>span\{display:none\}')
+        self.assertNotRegex(self.src, r'@media\(max-width:860px\)\{[^@]*\.logo>span\{display:none\}')
+        # 「支持」的文字 ≤860 收掉：ru 带文字时 780 会溢出 37px（实测）
+        self.assertRegex(self.src, r'@media\(max-width:860px\)\{[^@]*\.sup-entry \.se-txt\{display:none\}')
         self.assertRegex(self.src, r'#langBtn \.lname\{display:none\}')
         self.assertIn('.modeSw .m-short{display:none}', self.src)
         self.assertRegex(self.src, r'@media\(max-width:560px\)\{[^@]*\.modeSw \.m-long\{display:none\}')
@@ -825,7 +829,7 @@ def _run_lab_head():
         _LAB_HEAD_CACHE = None
         return None
     langs = ["zh", "en", "zh-TW", "ja", "ko", "es", "pt", "fr", "ru"]
-    widths = [320, 390, 560, 700, 860]
+    widths = [320, 390, 560, 700, 780, 860]
     cases = [[w, lg] for w in widths for lg in langs]
     page = """<!doctype html><meta charset="utf-8">
 <style>html,body{margin:0}iframe{border:0;display:block;width:320px;height:600px}
@@ -1108,7 +1112,7 @@ class TestLabHeaderRuntime(unittest.TestCase):
     def test_probe_ran(self):
         if not self.R:
             self.skipTest("headless Chrome 未产出结果")
-        self.assertEqual(len(self.R), 45, "应覆盖 9 语言 × 5 宽度")
+        self.assertEqual(len(self.R), 54, "应覆盖 9 语言 × 6 宽度")
 
     def test_header_never_overflows(self):
         if not self.R:

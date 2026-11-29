@@ -246,9 +246,9 @@ body.wb #progWrap{visibility:hidden}
   header{gap:8px;padding:0 10px;overflow:visible}
   header .hstat{display:none}
   .logo{font-size:16px}
-  .logo>span{display:none}          /* 「虚拟实验室」：ru 单这一截就 200px+ */
   .modeSw button{padding:4px 8px;font-size:12.5px}
-  .sup-entry{margin-left:auto}       /* hstat 隐藏后没有 auto 边距，靠它把右侧一组推到底 */
+  .sup-entry{margin-left:auto;padding:0;width:30px;justify-content:center}  /* hstat 隐藏后没有 auto 边距，靠它把右侧一组推到底；文字放不下只留图标 */
+  .sup-entry .se-txt{display:none}
   .pill{display:none}
   main{display:block;height:auto}
   aside{display:flex;gap:8px;overflow-x:auto;border-right:none;border-bottom:1px solid var(--line);padding:11px}
@@ -260,10 +260,11 @@ body.wb #progWrap{visibility:hidden}
   #lesson{border-left:none;border-top:1px solid var(--line)}
   #labFoot{height:auto;min-height:30px;padding:7px 12px;line-height:1.5}
 }
-/* 顶栏在窄屏的压缩梯度：先丢图标文字，再丢语言名，最后换短标签 */
-@media(max-width:660px){
-  .sup-entry{padding:0;width:30px;justify-content:center}
-  .sup-entry .se-txt{display:none}
+/* 顶栏在窄屏的压缩梯度：先丢副标（≤760），再丢语言名（≤620），最后换短标签（≤560）；
+   「支持」的文字在 ≤860 就收了（ru 带文字时 780 会溢出 37px） */
+@media(max-width:760px){
+  /* 「虚拟实验室」：ru 单这一截就 200px+，761–860 还放得下，平板留着 */
+  .logo>span{display:none}
 }
 @media(max-width:620px){
   #langBtn .lname{display:none}
