@@ -38,3 +38,24 @@ v1 备份为 `index-fusion-v1.html`；v2 为正式交付 `index-fusion.html`。
 - 字号层改用 dir-3 体系：正文 16px/1.75、段落与列表 15.5px/1.8、次要 13.5px、h2 固定 27px、标题区 lede 16px、judge 16–18px。
 - 骨架与配色不动；mono 代码面板/表格数字保持原有小字（dir-3 也是 12.5px）；标签仍守 12px 底线。
 - v2 备份为 `index-fusion-v2.html`；当前 `index-fusion.html` 为最终版。
+
+## 追加决策 · 内容对齐线上（2026-11-29）
+用户反馈「index-fusion.html 和线上最新的页面内容不一致，请对着线上页面更新」。核对：线上 `https://esp32.ydtgo.top/` 与本地 `index.html` 字节完全一致（md5 `d00eeda…`），即线上 = 旧版式页；融合版是 11-27 基于更早内容快照重排的，缺了 11-26 之后加的一批内容。
+做法：**只同步内容，不动版式**（骨架 A + 色彩 C 不变，区块顺序仍是融合版自己的信息架构），落地脚本 `tools/sync_fusion_from_live.py`（幂等，可重复跑；`--check` 只体检不写盘）。
+
+补齐清单：
+- AI 区：第三条路线 Needle 2（三路线对比表 + 置信度代码 + 期望校准 3 条 + 资料链接）、「这六个坑是 AI 硬件专有的」6 条、最小 BOM 换成线上版（带「→ 都在采购清单里」）
+- 资源库：ND2 / CAC / ND3 三条；资源计数 23 → 26（标题区统计、筛选按钮、meta 描述）
+- 视频区：10 条各补「适合：… / 去看 →」脚注；专题深挖补导语
+- 代码区：补齐 espnow_pair.c / deep_sleep.ino / sensor.yaml / ota_check.c（原只渲染 2 段，现 6 段与线上一致）
+- 案例区：补「你的项目 / 从上面挑一个改」收尾卡
+- 术语：补 CQ2-bit / engram / confidence gating
+- 路线区：补「版本这件事，别抄旧教程」（IDF 5.2 i2c_master / core 3.x ledcAttach）
+- 实验区：补「站内支持 9 种语言」，修掉多出的「）」
+- 踩坑区：移除与 AI 区重复的 3 条，回到线上 10 条口径（5V 警告仍在，作为红色关键警告）
+- 新增「支持这个项目」区块（Star / Discussions / Ko-fi / 微信收款码）与导航入口
+- 页脚换成线上结构（回到顶部 / 实验区 / 支持 / 反馈 / GitHub + 判据句 + 版权 + 免责）
+- 顺带修三个 bug：CSS 变量 `--paper` 从未定义（白纸卡实际是透明的）、`.pit` 与译文片段里的条目容器类名冲突（拆成 `.pitrow` / `.pit`）、实验区多一个 `</div>`
+
+新增内容全部沿用线上 i18n 键（data-l10n：A8/A9/A10、SP1–SP15、FT1–FT8、L30/L48/L71–L73），9 语言切换下与线上同译文；译文片段里的原站类名（`.ai-h`/`.cost-h`/`.pit-item`/`.cp`/`.bom`）已补对应样式，复制按钮改事件委托以兼容 `.cp`。
+验收：`python tools/sync_fusion_from_live.py --check` 输出「正文文案与线上一致」；`python tests/test_site.py` 79 项全绿；逐区块 headless 截图（zh/en/ru/ja）核对版式。
