@@ -730,16 +730,23 @@ class TestLabSupport(unittest.TestCase):
         self.assertRegex(self.src, r'data-mode="wb"[^>]*aria-label="进阶工作台"')
 
     def test_wide_header_degrades_before_overflow(self):
-        """861–1440 的满配顶栏：空间不够时按「统计 → pill → 支持文字」逐级撤，不许硬挤。
+        """861–1440 的满配顶栏：空间不够时按「统计末项 → 整条统计 → pill → 支持文字」逐级撤。
 
         以前这一段从来没测过：861 一上来就是满配（pill + 统计 + 支持文字），ru@861 溢出
         153px，语言按钮直接被推出屏幕；而统计条是 flex-shrink:1，被挤时只会自己裁掉半行
         字（「12 可点部」），既不溢出也不报错，所以溢出判定必须把「被挤」也算进去。
+
+        末项「原创内容」是三个数字里唯一没有信息量的，先单独撤它（多留一档），整条撤是
+        最后手段——46 课 / 12 可点部件 才是有效信息。
         """
+        self.assertRegex(self.src, r'<span class="hs-last" data-i18n="原创内容">')
+        self.assertRegex(self.src, r'header\.se-lastoff \.hstat \.hs-last\{display:none\}')
         self.assertRegex(self.src, r'header\.se-nostat \.hstat\{display:none\}')
         self.assertRegex(self.src, r'header\.se-nopill \.pill\{display:none\}')
         self.assertRegex(self.src, r'header\.se-nostat \.sup-entry\{margin-left:auto\}')
-        self.assertIn('var steps = ["se-nostat", "se-nopill", "se-compact"]', self.src)
+        self.assertIn('var steps = ["se-lastoff", "se-nostat", "se-nopill", "se-compact"]', self.src)
+        # 阶梯里 se-lastoff 必须排第一，否则整条统计会先被撤，这一档等于没用上
+        self.assertIn('["se-lastoff", "se-nostat"', self.src)
         self.assertIn("function squeezed()", self.src, "统计被挤也算溢出，否则 861–1000 会带着半截统计硬撑")
         # pill 会折行：ja@861 实测折成 4 行 122px，塞进 54px 的顶栏里会压到正文上
         self.assertRegex(self.src, r'\.pill\{[^}]*white-space:nowrap')
@@ -890,9 +897,12 @@ function step(){
   setTimeout(function(){
     var h=d.querySelector('header');
     var tt=d.querySelector('.sup-entry .se-txt'), pl=d.querySelector('.pill');
+    var hs=d.querySelector('.hstat'), kids=hs?[].slice.call(hs.children).filter(function(c){
+      return c.getBoundingClientRect().width>0; }):[];
     res.push({w:w,lang:lg,sw:h.scrollWidth,cw:h.clientWidth,over:h.scrollWidth-h.clientWidth,
               cls:h.className,txt:tt?Math.round(tt.getBoundingClientRect().width):-1,
-              pillH:pl?Math.round(pl.getBoundingClientRect().height):0});
+              pillH:pl?Math.round(pl.getBoundingClientRect().height):0,
+              hsN:kids.length,hsTxt:kids.map(function(c){return c.textContent.trim();}).join('|')});
     step();
   }, 250);
 }
@@ -1187,6 +1197,25 @@ class TestLabHeaderRuntime(unittest.TestCase):
             self.skipTest("headless Chrome 未产出结果")
         bad = [(x["w"], x["lang"], x["pillH"]) for x in self.R if x.get("pillH", 0) > 34]
         self.assertEqual(bad, [], f"pill 折行了（宽/语言/高度）：{bad}")
+
+    def test_stats_keep_two_items_before_dropping_all(self):
+        """空间不够时先只撤「原创内容」，剩下两格照样显示，别整条撤。
+
+        以前 1000–1440 这一段整条统计会一起消失（es@1440 差 200+px 直接全撤），
+        但「46 课 / 12 可点部件」才是有效信息，末项那句口号没什么用。
+        """
+        if not self.R:
+            self.skipTest("headless Chrome 未产出结果")
+        saved = [x for x in self.R if "se-lastoff" in x["cls"] and "se-nostat" not in x["cls"]]
+        self.assertGreaterEqual(len(saved), 3,
+                                f"没有一条用例停在「只撤末项」这档，等于白加（{[(x['w'], x['lang'], x['cls']) for x in self.R if 'se-lastoff' in x['cls']]}）")
+        for x in saved:
+            self.assertEqual(x["hsN"], 2, f"{x['w']}@{x['lang']} 撤了末项却只剩 {x['hsN']} 格")
+            self.assertNotIn("原创内容", x["hsTxt"], f"{x['w']}@{x['lang']} 末项没被撤掉")
+        # 整条撤掉的用例里，统计真的不可见（不是还留着半条）
+        gone = [x for x in self.R if "se-nostat" in x["cls"]]
+        self.assertEqual([(x["w"], x["lang"]) for x in gone if x["hsN"]],
+                         [], "标了 se-nostat 却还有统计格可见")
 
 
 # ================================================================ C. 在线

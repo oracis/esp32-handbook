@@ -281,9 +281,11 @@ body.wb #progWrap{visibility:hidden}
    「支持」的文字不再按断点死收，改由脚本按实际剩余宽度决定（见 __fitSup） */
 /* 861–1080 这一档最挤：三栏刚展开、pill 与统计都还在，ru/pt 会把语言按钮顶出屏幕
    （实测 ru@861 溢 153px、pt@861 溢 104px，语言按钮直接被裁）。由脚本按实际宽度
-   依次撤统计 → 撤 pill → 收「支持」文字：统计是虚荣数字，pill 是「脚本化仿真」的说明，
-   「支持」是入口，越靠后越该留。 */
+   依次降级：先只撤统计末项「原创内容」→ 再撤整条统计 → 撤 pill → 收「支持」文字。
+   末项是三个数字里最没用的一条，整条撤掉太可惜（46 课 / 12 可点部件 才是有效信息），
+   所以多留一档；pill 是「脚本化仿真」的说明，「支持」是入口，越靠后越该留。 */
 @media(min-width:861px){
+  header.se-lastoff .hstat .hs-last{display:none}
   header.se-nostat .hstat{display:none}
   header.se-nostat .sup-entry{margin-left:auto}  /* 统计一撤就没有 auto 边距，右侧一组会贴左 */
   header.se-nopill .pill{display:none}
@@ -366,7 +368,7 @@ body.sup-open{overflow:hidden}
     <button data-mode="wb" aria-label="进阶工作台" data-i18n-aria="进阶工作台"><span class="m-long" data-i18n="进阶工作台">进阶工作台</span><span class="m-short" data-i18n="工作台">工作台</span></button>
   </div>
   <span class="pill" id="modePill" data-i18n="脚本化仿真 · 非真编译">脚本化仿真 · 非真编译</span>
-  <div class="hstat"><span><b>46</b> <i data-i18n="课">课</i></span><span><b>12</b> <i data-i18n="可点部件">可点部件</i></span><span data-i18n="原创内容">原创内容</span></div>
+  <div class="hstat"><span><b>46</b> <i data-i18n="课">课</i></span><span><b>12</b> <i data-i18n="可点部件">可点部件</i></span><span class="hs-last" data-i18n="原创内容">原创内容</span></div>
   <a class="sup-entry" id="supOpenTop" href="https://esp32.ydtgo.top/#support" target="_blank" rel="noopener" data-sup-open aria-label="支持这个项目" data-i18n-aria="支持这个项目"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20.4 4.5 13a4.9 4.9 0 0 1 0-6.9 4.9 4.9 0 0 1 6.9 0l.6.6.6-.6a4.9 4.9 0 0 1 6.9 0 4.9 4.9 0 0 1 0 6.9L12 20.4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span class="se-txt" data-i18n="支持">支持</span></a>
   <div class="langBox">
     <button id="langBtn" title="Language" aria-haspopup="listbox" aria-expanded="false">🇨🇳 简体中文 ▾</button>
@@ -5007,14 +5009,15 @@ function setLang(v){
   }
   function bad(){ return over() || squeezed(); }
   function fit(){
-    h.classList.remove("se-fit", "se-nostat", "se-nopill", "se-compact");
+    h.classList.remove("se-fit", "se-lastoff", "se-nostat", "se-nopill", "se-compact");
     if (window.innerWidth <= 860){
       h.classList.add("se-fit");
       if (over()) h.classList.remove("se-fit");
       return;
     }
-    /* 越靠后越该留：统计 < pill < 「支持」文字 */
-    var steps = ["se-nostat", "se-nopill", "se-compact"];
+    /* 越靠后越该留：统计末项 < 整条统计 < pill < 「支持」文字
+       先只丢「原创内容」——三格里就它没信息量，整条撤掉太可惜。 */
+    var steps = ["se-lastoff", "se-nostat", "se-nopill", "se-compact"];
     for (var i = 0; i < steps.length; i++){
       if (!bad()) break;
       h.classList.add(steps[i]);
