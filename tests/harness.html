@@ -372,13 +372,52 @@
       step();
     },
 
-    /* 12. 窄屏 / 中屏不许横向滚动：译文最长的语种 × 375（实际最小视口）和 900。
+    /* 11b. 拉丁语系下「粗体标签」与后文不许粘连。
+       源文件是中文 `难点：</b>开机直接进面板`，中文不需要空格；换成 pt 后
+       渲染成 `Desafio:Arrancar diretamente no painel`。apply() 已按「上一个
+       节点结尾与下一个节点开头都是拉丁/数字（或 :;,.!?）才补空格」处理，
+       这里用真实渲染结果反查。 */
+    function(next){
+      var LATS = ['en', 'es', 'pt', 'fr', 'ru'];
+      var i = 0, bad = [];
+      function step(){
+        if (i >= LATS.length){
+          R.counts.glue_cases = LATS.length;
+          R.lists.glue_bad = bad;
+          R.checks.no_label_glue = bad.length === 0;
+          click($('#langMenu [data-lang="zh-CN"]'));
+          setTimeout(next, 40);
+          return;
+        }
+        var lg = LATS[i];
+        click($('#langMenu [data-lang="' + lg + '"]'));
+        setTimeout(function(){
+          var glued = 0;
+          $$('b,strong,code,em,i').forEach(function(el){
+            var raw = el.textContent || '';
+            if (!raw.trim()) return;
+            if (/\s$/.test(raw)) return;          /* 空格写在粗体内部，本来就有间隔 */
+            if (!/[:;,.!?]$/.test(raw)) return;
+            var nx = el.nextSibling;
+            while (nx && nx.nodeType !== 3) nx = nx.nextSibling;
+            if (nx && /^[0-9A-Za-z\u00C0-\u00FF\u0400-\u04FF]/.test(nx.nodeValue)) glued++;
+          });
+          if (glued) bad.push(lg + ':' + glued);
+          i++;
+          step();
+        }, 60);
+      }
+      step();
+    },
+
+    /* 12. 窄屏 / 中屏不许横向滚动：译文最长的语种 × 320（iPhone SE 一代）/ 375 / 900。
        修复前 ru@375 被撑到 482px，来自三处：.notes3 三列没在 ≤900 并成一列、
        金额列定宽 84px 却要装 185px 的译文、.vid-d 里 GPIO/EXTI/UART/... 长 token。
-       900 这一档专门盯金额列的下限，375 那一档盯整体堆叠。 */
+       320 这一档盯 ≤380 的窄机规则（长标识符允许断行、视频卡单列、内边距收紧），
+       900 那一档盯金额列的下限，375 那一档盯整体堆叠。 */
     function(next){
-      var NAS = ['zh-CN', 'ru', 'fr', 'pt'];
-      var NWS = [375, 900];
+      var NAS = ['zh-CN', 'ru', 'fr', 'pt', 'ja'];
+      var NWS = [320, 375, 900];
       var plan = [];
       NAS.forEach(function(lg){ NWS.forEach(function(w){ plan.push([lg, w]); }); });
       var i = 0, bad = [], widths = {};

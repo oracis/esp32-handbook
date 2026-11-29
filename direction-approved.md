@@ -260,3 +260,60 @@ v1 备份为 `index-fusion-v1.html`；v2 为正式交付 `index-fusion.html`。
 - 真正看得见的是三类：术语表 `.gl`（`TWAI`/`menuconfig` 与后面的英文粘连）、正文句尾（`У P4 нет радио. Это CPU`）、`L71` 量化说明。`.cost-r` 里的粗体是 `display:block`，本来就换行，看不出问题，但也一并补了以保持数据一致。
 - 新增 `test_no_bold_glued_to_latin`：把上面那张表的三条规则原样写成断言，允许的例外只有「前一字符是空格」和「前一字符是汉字/假名/全角标点」。反证：把俄语那处撤回 → 立刻失败。
 - 测试 84 项（`--live` 88 项）全绿；发布 `c9a72d8f94d9` / 1225959 字节，旧版备份 `esp32-handbook-hk.20261129-220206.index.html`。
+
+## 追加决策 · 320px 页面级溢出（2026-11-29）
+
+用户：「320px 页面级溢出一起收了吧」。
+
+### 一、量清楚（改前，headless 视口 320，滚动条占 15px → 可用 305）
+
+| 语言 | scrollWidth / clientWidth |
+|---|---|
+| zh-CN | 327 / 305 |
+| ru | 324 / 305 |
+| pt | 332 / 305 |
+| fr | 341 / 305 |
+| ja | 327 / 305 |
+
+逐元素比 `scrollWidth > clientWidth` 追到四类根因：
+
+1. **长标识符与斜杠串把 `1fr` 列的 min-content 顶到 239–295px**：`esp_wifi_set_ps(WIFI_PS_NONE)`（239）、`github.com/espressif/arduino-esp32/releases`（239）、`meteorológica/relógio/câmera/portátil`（295）、`GPIO/interrupção/temporizador`（235）。`grid-template-columns:1fr` 的 `1fr` 是 `minmax(auto,1fr)`，`auto` 不会小于 min-content，于是列宽撑破容器。
+2. **视频卡 92px 缩略图栏**：320 下正文只剩 117px，而 `.vid-f .go`（`Assistir ao Episódio 1 →`）是 `nowrap`，宽 165px。
+3. **代码块标题栏三段**（文件名 / 说明 / 复制）排不下，`.cp` 按钮被顶到右边界外 21px。
+4. **左右内边距**：wrap 16 + band 20 在 305px 里占掉 74px，正文只剩 231px。
+
+### 二、改法（全部收在 `@media(max-width:380px)`，≥381 一字不动）
+
+- `.wrap,.nav-in` 左右 16 → 12，`.band` 20 → 14，正文 231 → 251px。
+- `.band{overflow-wrap:anywhere}`：只有 `anywhere` 会同时压小 min-content（`break-word` 不会），这是让 1fr 列肯让路的唯一开关。
+- `.vid` 改单列，`.vid-ep` 转横向（`display:flex` + `small{margin-top:0}`），"01  B站 · 中文" 占一行。
+- `.codebox .bar{flex-wrap:wrap}`，复制按钮放不下就换行。
+- `.res` 缩略列 64 → 52px；`.bom a` 取消 `nowrap`。
+- `.pit-item` 缩进列 24 → 16px、行内代码 15 → 13px：`esp_wifi_set_ps(WIFI_PS_NONE)` 从 239px 降到 207px，列宽 215 → 227px，**整块放得下，不必从中间断开**（否则会断成 `WIFI_PS_NON` / `E)`）。
+
+### 三、验收
+
+- 9 语言 × 320/340/360/375：`scrollWidth == clientWidth` 全部成立。
+- 抽 768/1024/1280（ru/ja/en）：与改前逐位一致，0 溢出。
+- 截图（iframe 承载真实 320 视口，headless 窗口下限 500px 靠后裁切）：视频卡单列、踩坑标识符整行、葡语案例卡 chips 换行、西语 BOM 链接在绿框内换行。
+- 测试 85 项（`--live` 89 项）全绿；`test_narrow_no_horizontal_overflow` 从「4 语言 × 2 宽度」扩到「5 语言 × 3 宽度 = 15 例」。
+- 反证：把 `≤380` 整块摘掉 → `zh-CN@320 327>305`、`ru@320 324>305`、`fr@320 341>305`、`pt@320 332>305`、`ja@320 327>305` 五例失败。
+
+### 四、顺带修的一处（截图里发现）
+
+葡语案例卡渲染出 `Desafio:Arrancar`。源文件是中文 `难点：</b>开机直接进面板`（中文不需要空格），
+译文把标签翻成 `Desafio:` 后就和正文粘住了。
+
+- **做法**：`apply()` 在文本节点替换之后加一趟边界检查——上一个节点结尾是拉丁/数字或 `:;,.!?`，
+  且当前节点开头是拉丁/数字，就补一个空格。两侧都是汉字/假名/全角标点时天然不触发，不必按语种分支。
+- **效果**：关掉这一趟，en/es/pt/fr/ru 各 11 处粘连；开着为 0。
+- **守卫**：`test_label_not_glued_to_text`（harness 第 11b 步，5 种拉丁语系）。反证：注释掉补空格那行 → 立刻红。
+- **两处误报已澄清**：① `I18N.WZ` 的 `lb_board` 等标签本身带尾随空格（`'First board: '`），
+  面板从来没粘过，是旧检测用 `.trim()` 造成的假阳性；② `<b>…anos. </b>Os` 的空格写在粗体内部，本来就对。
+
+### 五、发布
+
+`7a0e2b43d86d` / 1227989 字节，与本地逐字节一致；旧版备份
+`esp32-handbook-hk.20261129-224110.index.html`（1197 KB）。
+
+**遗留清单：320px 一项销账。** 之前记的「320 改动前后都是 zh 327/305，不在范围」已过时。

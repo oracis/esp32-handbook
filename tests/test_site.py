@@ -859,19 +859,38 @@ class TestRuntime(unittest.TestCase):
                         % (self.R["lists"].get("nav_bad"),))
 
     def test_narrow_no_horizontal_overflow(self):
-        """375px 与 900px 下页面不许横向滚动（ru/pt/fr 译文最长，最容易被撑破）。
+        """320 / 375 / 900px 下页面不许横向滚动（译文最长的 5 个语种）。
 
         修复前 ru@375 文档宽 482px（视口 360），三处源头：
         - `.notes3` 三列在 ≤900 没并成一列，每列 ~120px 顶不住俄语长词；
         - 金额列 `.tot` 定宽 84/110px 且 nowrap，译文最长 185–200px；
         - `.vid-d` 里 `GPIO/EXTI/UART/Timer/LEDC/IIC/SPI/LCD/ADC` 这类无空格长 token。
+
+        320 那一档盯的是 ≤380 窄机规则：长标识符（`esp_wifi_set_ps(WIFI_PS_NONE)`）
+        与斜杠串会把 `1fr` 列的 min-content 顶到 240–300px，只有
+        `overflow-wrap:anywhere` 能压下去；视频卡 92px 缩略图栏改单列。
         """
         self._skip_if_no_results()
-        self.assertEqual(self.R["counts"].get("narrow_cases"), 8, "应覆盖 4 语言 × 2 宽度")
+        self.assertEqual(self.R["counts"].get("narrow_cases"), 15,
+                         "应覆盖 5 语言 × 3 宽度")
         self.assertTrue(self.R["checks"].get("narrow_no_overflow"),
                         "窄屏仍要横向滚动：%s（实测 scrollWidth/clientWidth：%s）"
                         % (self.R["lists"].get("narrow_bad"),
                            self.R["lists"].get("narrow_widths")))
+
+    def test_label_not_glued_to_text(self):
+        """粗体标签与后面的正文之间不许粘连（拉丁语系）。
+
+        源文件写的是中文 `难点：</b>开机直接进面板`，中文不需要空格；换成葡语后
+        就成了 `Desafio:Arrancar diretamente no painel`。`apply()` 按「上一个节点
+        以拉丁/数字/冒号句号结尾 + 下一个节点以拉丁/数字开头 → 补一个空格」处理，
+        中日韩两侧是汉字/假名/全角标点时自然不触发。
+        """
+        self._skip_if_no_results()
+        self.assertEqual(self.R["counts"].get("glue_cases"), 5,
+                         "应覆盖 5 种拉丁语系")
+        self.assertTrue(self.R["checks"].get("no_label_glue"),
+                        "标签与正文粘连：%s" % (self.R["lists"].get("glue_bad"),))
 
     def test_copy_button_label_localized(self):
         """复制按钮的「已复制」原来是脚本里写死的中文，切英文后点一次就变回中文。"""
