@@ -715,14 +715,56 @@ class TestLabSupport(unittest.TestCase):
         # 副标在 760 才收：761–860 是平板宽度，放得下就留着
         self.assertRegex(self.src, r'@media\(max-width:760px\)\{[^@]*\.logo>span\{display:none\}')
         self.assertNotRegex(self.src, r'@media\(max-width:860px\)\{[^@]*\.logo>span\{display:none\}')
-        # 「支持」的文字 ≤860 收掉：ru 带文字时 780 会溢出 37px（实测）
+        # 「支持」的文字不再按断点死收：默认只留图标，脚本量到有空间再加 .se-fit 放回文字
+        # （ru「Поддержать」在 780 放不下，zh/en/ja/ko/es/fr 放得下，写死断点做不到）
         self.assertRegex(self.src, r'@media\(max-width:860px\)\{[^@]*\.sup-entry \.se-txt\{display:none\}')
+        self.assertIn('header.se-fit .sup-entry{width:auto;padding:0 10px}', self.src)
+        self.assertIn('header.se-fit .sup-entry .se-txt{display:inline}', self.src)
+        self.assertIn("window.__fitSup = fit", self.src)
+        self.assertIn("if (window.__fitSup) window.__fitSup();", self.src)  # 切语言后要重量
         self.assertRegex(self.src, r'#langBtn \.lname\{display:none\}')
         self.assertIn('.modeSw .m-short{display:none}', self.src)
         self.assertRegex(self.src, r'@media\(max-width:560px\)\{[^@]*\.modeSw \.m-long\{display:none\}')
         # 模式按钮的 aria 仍是全称，短标签只影响视觉
         self.assertRegex(self.src, r'data-mode="course"[^>]*aria-label="零基础课程"')
         self.assertRegex(self.src, r'data-mode="wb"[^>]*aria-label="进阶工作台"')
+
+    def test_wide_header_degrades_before_overflow(self):
+        """861–1440 的满配顶栏：空间不够时按「统计 → pill → 支持文字」逐级撤，不许硬挤。
+
+        以前这一段从来没测过：861 一上来就是满配（pill + 统计 + 支持文字），ru@861 溢出
+        153px，语言按钮直接被推出屏幕；而统计条是 flex-shrink:1，被挤时只会自己裁掉半行
+        字（「12 可点部」），既不溢出也不报错，所以溢出判定必须把「被挤」也算进去。
+        """
+        self.assertRegex(self.src, r'header\.se-nostat \.hstat\{display:none\}')
+        self.assertRegex(self.src, r'header\.se-nopill \.pill\{display:none\}')
+        self.assertRegex(self.src, r'header\.se-nostat \.sup-entry\{margin-left:auto\}')
+        self.assertIn('var steps = ["se-nostat", "se-nopill", "se-compact"]', self.src)
+        self.assertIn("function squeezed()", self.src, "统计被挤也算溢出，否则 861–1000 会带着半截统计硬撑")
+        # pill 会折行：ja@861 实测折成 4 行 122px，塞进 54px 的顶栏里会压到正文上
+        self.assertRegex(self.src, r'\.pill\{[^}]*white-space:nowrap')
+
+    def test_lesson_strip_scrollbar_is_thin(self):
+        """课程条是 46 节排成 9117px 的横向条，9px 的系统滚动条像条灰带子压在标签下面。"""
+        self.assertRegex(self.src, r'aside::-webkit-scrollbar\{height:5px\}')
+        self.assertRegex(self.src, r'aside::-webkit-scrollbar-button\{display:none')
+        self.assertRegex(self.src, r'aside::-webkit-scrollbar-thumb\{background:#cbd4e0')
+        # Chrome 一旦看到标准 scrollbar-width 就忽略 ::-webkit-scrollbar，退回系统细条
+        # （Windows 上还带一对小箭头，比原来更丑），所以 aside 规则里一个字都不能写
+        m = re.search(r'\n  aside\{[^}]*\}', self.src)
+        self.assertIsNotNone(m)
+        self.assertNotIn("scrollbar-width", m.group(0))
+        self.assertIn("@supports (-moz-appearance:none)", self.src, "Firefox 要另一条路给细条")
+        # 右缘渐隐 26px：提示后面还有 41 节，而不是硬切掉半个字
+        self.assertRegex(self.src, r'aside\{[^}]*mask-image:linear-gradient\(to right,#000 calc\(100% - 26px\),transparent\)')
+
+    def test_legend_separator_spacing(self):
+        """图例「板载 LED · GPIO2」的间隔号两侧要有空格，和「电源灯 · 常亮」统一。"""
+        self.assertNotIn("LED·GPIO2", self.src, "还有没加空格的 · GPIO2")
+        n = self.src.count("板载 LED · GPIO2")
+        self.assertGreaterEqual(n, 10, f"图例键只剩 {n} 处（9 语种键 + 标记 + 中文原文）")
+        for lg in ("zh-TW", "ja", "ko", "es", "pt", "fr", "ru"):
+            self.assertIn("板载 LED · GPIO2", self.multi[lg]["t"], f"{lg} 的图例键没跟着改（会回落成中文）")
 
 
 class TestHtmlSanity(unittest.TestCase):
@@ -829,7 +871,8 @@ def _run_lab_head():
         _LAB_HEAD_CACHE = None
         return None
     langs = ["zh", "en", "zh-TW", "ja", "ko", "es", "pt", "fr", "ru"]
-    widths = [320, 390, 560, 700, 780, 860]
+    # 861 起是桌面满配（pill + 统计都在），这一段以前没测，ru/pt 会把语言按钮顶出屏幕
+    widths = [320, 390, 560, 780, 860, 861, 900, 1000, 1180, 1440]
     cases = [[w, lg] for w in widths for lg in langs]
     page = """<!doctype html><meta charset="utf-8">
 <style>html,body{margin:0}iframe{border:0;display:block;width:320px;height:600px}
@@ -846,7 +889,10 @@ function step(){
   if(b) b.dispatchEvent(new MouseEvent('click',{bubbles:true}));
   setTimeout(function(){
     var h=d.querySelector('header');
-    res.push({w:w,lang:lg,sw:h.scrollWidth,cw:h.clientWidth,over:h.scrollWidth-h.clientWidth});
+    var tt=d.querySelector('.sup-entry .se-txt'), pl=d.querySelector('.pill');
+    res.push({w:w,lang:lg,sw:h.scrollWidth,cw:h.clientWidth,over:h.scrollWidth-h.clientWidth,
+              cls:h.className,txt:tt?Math.round(tt.getBoundingClientRect().width):-1,
+              pillH:pl?Math.round(pl.getBoundingClientRect().height):0});
     step();
   }, 250);
 }
@@ -1112,13 +1158,35 @@ class TestLabHeaderRuntime(unittest.TestCase):
     def test_probe_ran(self):
         if not self.R:
             self.skipTest("headless Chrome 未产出结果")
-        self.assertEqual(len(self.R), 54, "应覆盖 9 语言 × 6 宽度")
+        self.assertEqual(len(self.R), 90, "应覆盖 9 语言 × 10 宽度")
 
     def test_header_never_overflows(self):
         if not self.R:
             self.skipTest("headless Chrome 未产出结果")
         bad = [(x["w"], x["lang"], x["over"]) for x in self.R if x["over"] > 0]
         self.assertEqual(bad, [], f"顶栏仍要横向滚（宽/语言/超出px）：{bad}")
+
+    def test_support_label_back_on_tablet(self):
+        """平板宽度（761–860）能放下就把「支持」文字放回来，放不下才只留图标。
+
+        以前 ≤860 一律只留 30px 图标，是因为 ru「Поддержать」带文字时 780 会溢出 37px；
+        但 zh/en/ja/ko/es/fr 在 780 明明放得下。现在由脚本实测决定。
+        """
+        if not self.R:
+            self.skipTest("headless Chrome 未产出结果")
+        d = {(x["w"], x["lang"]): x for x in self.R}
+        for lg in ("zh", "en", "ja", "ko", "es", "fr"):
+            self.assertGreater(d[(780, lg)]["txt"], 0, f"{lg}@780 放得下文字却没放")
+            self.assertEqual(d[(780, lg)]["cls"].strip(), "se-fit", f"{lg}@780 应带 se-fit")
+        # ru 在这个宽度确实放不下（实测带文字溢出 37px），留图标是对的
+        self.assertEqual(d[(780, "ru")]["txt"], 0, "ru@780 不该放文字")
+
+    def test_pill_never_wraps(self):
+        """「脚本化仿真 · 非真编译」不许折行：顶栏只有 54px，两行就会压到正文上。"""
+        if not self.R:
+            self.skipTest("headless Chrome 未产出结果")
+        bad = [(x["w"], x["lang"], x["pillH"]) for x in self.R if x.get("pillH", 0) > 34]
+        self.assertEqual(bad, [], f"pill 折行了（宽/语言/高度）：{bad}")
 
 
 # ================================================================ C. 在线
