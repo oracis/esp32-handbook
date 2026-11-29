@@ -63,3 +63,15 @@ v1 备份为 `index-fusion-v1.html`；v2 为正式交付 `index-fusion.html`。
 ## 追加决策 · 删除「资料来源」区块（2026-11-29）
 
 用户要求删掉末节「资料来源」（13 号区块，10 条外链清单）。该节是融合版独有、线上 `index.html` 里没有的内容，直接整节移除即可，不影响与线上的一致性。删后 `.band` 共 12 节（编号 CSS 计数器自动变 01–12），页脚紧接「支持这个项目」之后；导航本就无入口，无需改锚点。
+
+## 追加决策 · 子站对齐线上并发布（2026-11-29）
+
+用户：「子站也需要和线上站点内容对齐，请处理」。
+
+核对结论：**子站内容本来就一致，不存在缺内容**——线上 `lab.ydtgo.top` 与仓库 `lab/index-v1-dark.html` 字节一致（md5 f5d4c12a…，深色旧版，2026-11-26 部署）；仓库 `lab/index.html` 是配主站浅色的新版，为线上超集：46 课编号/标题/副标题与主站目录逐条一致（0 处不符）、DOM 骨架 id/class/data-* 集合相同（仅多 9 个 span 用于页脚拆段）、可见文案 93 行逐行相同、译文 1173 条 vs 1128 条（多 45 条）另 5 条英文措辞更准、多 3 处功能修复（`PAGE_TITLE` 切语言改 document.title、`localizeCode()` 代码注释本地化、`renderShelf()` 零件架随语言重渲染）。真正「没对齐」的是**浅色新版做好后一直没发布**。
+
+处理（用户选「发布新版上线」）：
+- 修 `<meta name="description">`：仍写「十门原创课」，按实际 46 门改写，并覆盖 46 课主题范围。
+- `python tools/deploy_oss.py --lab` 发布到 `esp32-lab-hk`：旧版自动备份 `.workbuddy/backups/oss/esp32-lab-hk.20261129-202519.index.html`（2397 KB）；线上回读 md5 `7f1714eb…` 与本地一致（2485979 字节，gzip 传输 867 KB）。
+- 验收：`lab/tests/test_lab.py --live https://lab.ydtgo.top/` 29 项全过（含 3 项线上冒烟）；深链 `#/lessons/42` 正确落在「42 录音机：把 I2S 采样打包成 WAV」并高亮左列。
+- 主站 `esp32.ydtgo.top` 仍是旧版 `index.html`（融合版 `index-fusion.html` 未发布），两边现在的关系是：子站浅色新版 + 主站旧版，等主站上新后即统一。
