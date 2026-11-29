@@ -2,7 +2,7 @@
 """把两个站点推到阿里云 OSS（香港），并在推之前留线上旧版备份。
 
     python tools/deploy_oss.py            # 双站
-    python tools/deploy_oss.py --main     # 只主站（发布源 index-fusion.html）
+    python tools/deploy_oss.py --main     # 只主站（发布源 index.html）
     python tools/deploy_oss.py --lab      # 只实验室（发布源 lab/index.html）
 
 凭据取环境变量 ALIBABA_CLOUD_ACCESS_KEY_ID / ALIBABA_CLOUD_ACCESS_KEY_SECRET。
@@ -19,10 +19,10 @@ REGION = "cn-hongkong"
 ENDPOINT = "https://oss-cn-hongkong.aliyuncs.com"
 BACKUP = ".workbuddy/backups/oss"
 # 两个桶的对象键都是根目录的 index.html；本地文件路径与键不同，单独给出。
-# 主站发布源自 2026-11-29 起是 index-fusion.html（浅色正式版）；
-# index.html 是上一版线上快照，同时被 tests/test_site.py 当夹具用，不再发布。
+# 主站与子站都用各自的 index.html 发布。2026-11-29 之前的主站旧版已归档到
+# archive/index-v1-2026-11.html（不再发布、不再被测试引用）。
 TARGETS = {
-    "main": ("esp32-handbook-hk", "index.html", "index-fusion.html"),
+    "main": ("esp32-handbook-hk", "index.html", "index.html"),
     "lab": ("esp32-lab-hk", "index.html", "lab/index.html"),
 }
 HEADERS = {

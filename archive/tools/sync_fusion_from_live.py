@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-"""把线上页面（esp32.ydtgo.top 的 index.html）的新增内容同步进融合版 index-fusion.html。
+"""[已归档] 一次性工具：把线上页面（esp32.ydtgo.top 的 index.html）的新增内容同步进融合版 index-fusion.html。
+
+2026-11-29 融合版已改名为 index.html 并发布上线，本脚本随之退役，仅留档。
+
 
 用法：
     python tools/sync_fusion_from_live.py                # 同步（默认读 .workbuddy/tmp/live.html）
@@ -17,7 +20,7 @@ import html
 import re
 import sys
 
-FUSION = "index-fusion.html"
+FUSION = "index.html"  # 融合版已改名为 index.html；本脚本仅留档
 LIVE = ".workbuddy/tmp/live.html"
 
 CSS_ADD = """

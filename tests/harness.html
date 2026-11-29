@@ -78,29 +78,8 @@
       R.lists.missing_block_keys = missB.slice(0, 8);
       R.checks.all_l10n_in_b = missB.length === 0;
 
-      /* 文本节点覆盖率：复刻 TreeWalker 逻辑 */
-      var CJK = /[\u4e00-\u9fff]/;
-      var walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, null, false);
-      var n, total = 0, uncovered = [];
-      while ((n = walker.nextNode())){
-        var v = n.nodeValue;
-        if (!v || !CJK.test(v)) continue;
-        var pn = n.parentNode;
-        if (pn && (pn.nodeName === 'SCRIPT' || pn.nodeName === 'STYLE')) continue;
-        var p = n.parentNode, skip = false;
-        while (p && p !== doc.body){
-          if (p.nodeType === 1 && p.hasAttribute('data-l10n')) { skip = true; break; }
-          if (p.nodeType === 1 && p.classList &&
-              (p.classList.contains('langMenu') || p.classList.contains('langBox'))) { skip = true; break; }
-          p = p.parentNode;
-        }
-        if (skip) continue;
-        total++;
-        if (!ET[v.trim()]) uncovered.push(v.trim().slice(0, 40));
-      }
-      R.counts.cjk_text_nodes = total;
-      R.lists.uncovered_text = uncovered.slice(0, 8);
-      R.checks.text_coverage = uncovered.length === 0;
+      /* 文本节点覆盖：融合版按 TreeWalker 逐节点查字典（MULTI[lang].t → 英文
+         基础字典），静态无法判断覆盖率，改为切到英文后直接数中文残留（见第 9 步） */
 
       /* 锚点可达 */
       var dead = $$('.nav-links a').map(function(a){ return a.getAttribute('href'); })
@@ -115,24 +94,8 @@
       setTimeout(next, 30);
     },
 
-    /* 3. 决策器 */
-    function(next){
-      function wz(v){
-        var g = doc.querySelector('.wz-opts[data-key="' + (v[0]) + '"]');
-        click(g.querySelector('.wz-opt[data-v="' + v[1] + '"]'));
-      }
-      wz(['purpose','learn']);
-      R.checks.wz_learn = /ESP32-S3/.test($('#wzOut').innerText) && /DevKitC/.test($('#wzOut').innerText);
-      wz(['bt','no']); wz(['scale','mass']);
-      R.checks.wz_mass_trap = /认证模组/.test($('#wzOut').innerText);
-      wz(['purpose','battery']); wz(['bt','need']);
-      R.checks.wz_battery_need_c6 = /ESP32-C6/.test($('#wzOut').innerText);
-      wz(['purpose','bigdisp']);
-      R.checks.wz_bigdisp_p4 = /ESP32-P4/.test($('#wzOut').innerText) && /协处理器/.test($('#wzOut').innerText);
-      setTimeout(next, 30);
-    },
-
-    /* 4. 芯片表筛选 */
+    /* 3. 芯片表筛选（原第 4 步，决策器挪到最后：它会往 #wzOut 里写脚本拼的中文，
+       放在英文残留检测之前会污染统计） */
     function(next){
       var rows = $$('#chipTable tbody tr');
       function visRows(){ return rows.filter(visible).length; }
@@ -146,15 +109,19 @@
       setTimeout(next, 30);
     },
 
-    /* 5. 视频筛选（data-vf 实际值为 all/arduino/idf/proj） */
+    /* 5. 视频筛选（data-vf 实际值为 all/arduino/idf/proj）
+       第 10 张卡是「搜不到？自己按项目名搜」的兜底卡，data-k="all" 恒显示 */
     function(next){
       var cards = $$('#vidList .vid');
       function visCards(){ return cards.filter(visible).length; }
+      function hasTok(c, tok){
+        var ks = (c.dataset.k || '').split(/\s+/);
+        return ks.indexOf(tok) > -1 || ks.indexOf('all') > -1;
+      }
       R.counts.vid_cards = cards.length;
       click(doc.querySelector('[data-vf="idf"]'));
       R.counts.vid_idf_visible = visCards();
-      R.checks.vid_filter_idf = visCards() === cards.filter(function(c){
-        return (' ' + (c.dataset.k || '') + ' ').indexOf(' idf ') > -1; }).length;
+      R.checks.vid_filter_idf = visCards() === cards.filter(function(c){ return hasTok(c, 'idf'); }).length;
       R.checks.vid_filter_changed = visCards() < cards.length;
       click(doc.querySelector('[data-vf="all"]'));
       R.checks.vid_filter_reset = visCards() === cards.length;
@@ -185,10 +152,10 @@
       setTimeout(next, 30);
     },
 
-    /* 7. 采购清单筛选 */
+    /* 7. 采购清单筛选（分组容器是 .bg-group[data-g]） */
     function(next){
       click(doc.querySelector('[data-bf="sensor"]'));
-      var gs = $$('.buy-g');
+      var gs = $$('.bg-group');
       var sensorVisible = gs.filter(function(g){
         return g.getAttribute('data-g') === 'sensor'; }).every(visible);
       var othersHidden = gs.filter(function(g){
@@ -218,9 +185,55 @@
         var sub = doc.querySelector('#ai .sec-sub');
         R.checks.en_ai_sub_no_cjk = !!sub && !/[\u4e00-\u9fff]/.test(sub.innerText);
         R.checks.en_doc_lang = doc.documentElement.getAttribute('lang') === 'en';
+
+        /* 英文残留实测：数一遍渲染后的中文文本节点。
+           语言菜单里的各民族语言原生写法、以及「站内支持 9 种语言：…」那句
+           本身就是在列原生语言名，按设计保留，不计为残留。 */
+        var CJK = /[\u4e00-\u9fff]/;
+        var walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, null, false);
+        var n, total = 0, res = [];
+        while ((n = walker.nextNode())){
+          var v = n.nodeValue;
+          if (!v || !CJK.test(v)) continue;
+          var pn = n.parentNode;
+          if (pn && (pn.nodeName === 'SCRIPT' || pn.nodeName === 'STYLE')) continue;
+          var p = n.parentNode, skip = false;
+          while (p && p !== doc.body){
+            if (p.nodeType === 1 && p.classList && p.classList.contains('langMenu')) { skip = true; break; }
+            p = p.parentNode;
+          }
+          if (skip) continue;
+          total++;
+          var t = v.trim();
+          if (t.indexOf('站内支持') === 0) continue;
+          res.push(t.slice(0, 40));
+        }
+        R.counts.en_cjk_nodes = total;
+        R.counts.en_residue = res.length;
+        R.lists.en_residue = res.slice(0, 8);
+        R.checks.en_no_residue = res.length === 0;
+
         click($('#langMenu [data-lang="zh-CN"]')); // back zh
         setTimeout(next, 60);
       }, 60);
+    },
+
+    /* 9b. 决策器（放最后：它往 #wzOut 写脚本拼的中文，会污染英文残留统计） */
+    function(next){
+      function wz(key, val){
+        var g = doc.querySelector('.wz-opts[data-key="' + key + '"]');
+        click(g.querySelector('.wz-opt[data-v="' + val + '"]'));
+      }
+      var out = function(){ return $('#wzOut').innerText; };
+      wz('purpose', 'learn');
+      R.checks.wz_learn = /ESP32-S3/.test(out()) && /N16R8/.test(out());
+      wz('bt', 'no'); wz('scale', 'mass');
+      R.checks.wz_mass_trap = /走量提示/.test(out());
+      wz('purpose', 'battery'); wz('bt', 'need');
+      R.checks.wz_battery_h2 = /ESP32-H2/.test(out()) && /必须要蓝牙/.test(out());
+      wz('purpose', 'bigdisp');
+      R.checks.wz_bigdisp_p4 = /ESP32-P4/.test(out()) && /协处理器/.test(out());
+      setTimeout(next, 30);
     },
 
     /* 10. 桌面 1280px 溢出检查（iframe 高 3000px，.rv 初始观察即触发 IO） */
