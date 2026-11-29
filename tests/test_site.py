@@ -187,6 +187,29 @@ class TestStructure(unittest.TestCase):
     def test_search_input_present(self):
         self.assertIn('id="resSearch"', SRC)
 
+    def test_no_bold_glued_to_latin(self):
+        """`</b>` 后紧跟拉丁字母/数字且前面也是拉丁字符 → 两个词会粘成一个。
+
+        译文里曾是 `<b>1. XiaoZhi AI</b>Voice front end`、`</b>Это CPU` 这种，
+        渲染成「AIVoice」。允许的例外只有两种，都是排版上本就不该加空格的：
+        - 前一个字符已经是空格（空格写在粗体内部，如 `años. </b>Los`）；
+        - 前一个字符是汉字/假名/全角标点（日语 `ビット</b>Needle`、`。</b>CPU`、
+          中文 `难点：</b>P4`），这些语种不靠空格分词。
+        """
+        def is_cjk(ch):
+            o = ord(ch)
+            return (0x3000 <= o <= 0x303F or 0x3040 <= o <= 0x30FF or
+                    0x3400 <= o <= 0x4DBF or 0x4E00 <= o <= 0x9FFF or
+                    0xFF00 <= o <= 0xFFEF)
+
+        glued = []
+        for m in re.finditer(r"</b>(?=[0-9A-Za-z\u0410-\u044f\u0401\u0451\u00c0-\u00ff])", SRC):
+            prev = SRC[m.start() - 1]
+            if prev == " " or is_cjk(prev):
+                continue
+            glued.append(SRC[max(0, m.start() - 24):m.start() + 12].replace("\n", " "))
+        self.assertEqual(glued, [], "这些位置粗体与后面的拉丁词粘在一起，需要补空格：%s" % glued[:6])
+
 
 class TestI18NStatic(unittest.TestCase):
     """i18n 字典完整性与实现契约（脚本 2 的真实逻辑）。"""
