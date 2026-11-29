@@ -215,7 +215,7 @@ td.yes{font-family:var(--mono);font-size:13px;color:var(--ok);white-space:nowrap
 .tri ul{margin:0;padding-left:16px}
 .tri .foot{font-size:15px;color:var(--ink);margin-top:10px;padding-top:10px;border-top:1px solid var(--line-soft)}
 .cost{border-top:1px solid var(--line)}
-.cost .cr{display:grid;grid-template-columns:1fr 190px 110px;gap:12px;padding:12px 0;border-bottom:1px solid var(--line-soft);font-size:15px;align-items:baseline}
+.cost .cr{display:grid;grid-template-columns:1fr 190px minmax(110px,200px);gap:12px;padding:12px 0;border-bottom:1px solid var(--line-soft);font-size:15px;align-items:baseline}
 .cost .cr>span:first-child{color:var(--ink-2)}
 .cost .cr b{color:var(--ink);display:block}
 .cost .cr em{font-family:var(--mono);font-style:normal;font-size:13px;color:var(--ink-3)}
@@ -259,7 +259,9 @@ td.yes{font-family:var(--mono);font-size:13px;color:var(--ok);white-space:nowrap
 .vid-t:hover{color:var(--red)}
 .vid-meta{font-family:var(--mono);font-size:12px;color:var(--ink-3);margin:5px 0 8px}
 .vid-meta i{font-style:normal;margin:0 6px;color:var(--accent-dim)}
-.vid-d{font-size:15px;color:var(--ink-2);margin:0}
+/* overflow-wrap：译文里会出现 GPIO/EXTI/UART/... 这类无空格长 token（最宽 310px），
+   172px 的窄列放不下且默认无处可断，会把整页撑宽 */
+.vid-d{font-size:15px;color:var(--ink-2);margin:0;overflow-wrap:anywhere}
 .vm{display:grid;grid-template-columns:1fr 1fr;gap:0 26px}
 .vm .vmi{display:flex;gap:12px;padding:11px 0;border-bottom:1px solid var(--line-soft);font-size:15px}
 .vm .vmi b{font-family:var(--mono);font-size:12px;color:var(--accent);white-space:nowrap;padding-top:2px}
@@ -363,12 +365,12 @@ td.yes{font-family:var(--mono);font-size:13px;color:var(--ok);white-space:nowrap
 .ai-note{font-size:15px;color:var(--ink-3);margin-top:10px;line-height:1.7}
 .ai-note a{color:var(--red);border-bottom-color:var(--red)}
 /* 三路线对比表 */
-.cost-h,.cost-r{display:grid;grid-template-columns:1fr 190px 110px;gap:12px;padding:12px 0;border-bottom:1px solid var(--line-soft);font-size:15px;align-items:baseline}
+.cost-h,.cost-r{display:grid;grid-template-columns:1fr 190px minmax(110px,200px);gap:12px;padding:12px 0;border-bottom:1px solid var(--line-soft);font-size:15px;align-items:baseline}
 .cost-h{font-family:var(--mono);font-size:12px;color:var(--ink-3);letter-spacing:.06em}
 .cost-r>span:first-child{color:var(--ink-2)}
 .cost-r b{color:var(--ink);display:block}
 .cost-r em{font-family:var(--mono);font-style:normal;font-size:13px;color:var(--ink-3)}
-.cost-r .tot{font-family:var(--mono);font-size:14px;color:var(--accent);text-align:right;white-space:nowrap}
+.cost-r .tot{font-family:var(--mono);font-size:14px;color:var(--accent);text-align:right}
 /* 原站风格的坑位条目（译文片段里也是这套类名） */
 .pit-item{display:grid;grid-template-columns:24px 1fr;gap:12px;padding:11px 0;border-bottom:1px solid var(--line-soft);font-size:15px;color:var(--ink-2)}
 .pit-item .warn{font-family:var(--mono);font-size:13px;color:var(--red)}
@@ -410,7 +412,8 @@ td.yes{font-family:var(--mono);font-size:13px;color:var(--ok);white-space:nowrap
 @media(max-width:900px){
   .sup-ways,.sup-tip{grid-template-columns:1fr}
   .sup-qr{border-left:0;border-top:1px solid var(--line);padding:16px 0 0;align-self:auto}
-  .cost-h,.cost-r{grid-template-columns:1fr 116px 84px;gap:8px;font-size:14px}
+  /* 金额列下限 84px，但允许涨到译文实际宽度（ru「Зависит от того, что вы используете」要 185px） */
+  .cost-h,.cost-r{grid-template-columns:1fr 116px minmax(84px,160px);gap:8px;font-size:14px}
 }
 
 /* 页脚细线 */
@@ -428,15 +431,16 @@ footer .legal{font-size:12px;color:var(--ink-3);margin-top:14px;max-width:90ch}
   .specimen{border-left:0;border-top:1px solid var(--line);padding:14px 0 0;display:flex;align-items:center;gap:16px;justify-content:flex-end}
   .specimen svg{width:96px}
   .spec-cap{margin:0;text-align:left}
-  .split,.duo,.twocol,.tri,.buy-list,.buy-note,.vm,.topics,.codeblocks,.code-idx,.gl,.lab-tracks,.entry-cards{grid-template-columns:1fr}
+  .split,.duo,.twocol,.tri,.notes3,.buy-list,.buy-note,.vm,.topics,.codeblocks,.code-idx,.gl,.lab-tracks,.entry-cards{grid-template-columns:1fr}
   .split-l{padding-right:0;border-right:0;border-bottom:1px solid var(--line);padding-bottom:24px;margin-bottom:24px}
   .split-r{padding-left:0}
   .proj,.proj:last-child{padding:16px 0;border-right:0}
   .note3{padding:14px 0;border-right:0;border-bottom:1px solid var(--line-soft)}
+  .note3:last-child{border-bottom:0}
   .tri>div{padding:14px 0;border-right:0;border-bottom:1px solid var(--line-soft)}
   .twocol>div{padding:14px 0;border-right:0;border-bottom:1px solid var(--line-soft)}
   .cases{grid-template-columns:1fr 1fr}
-  .cost .cr{grid-template-columns:1fr 120px 76px;gap:8px}
+  .cost .cr{grid-template-columns:1fr 120px minmax(76px,160px);gap:8px}
 }
 
 /* 中屏导航（1181–1279）：单行还放得下，但要压一压间距才稳。
@@ -477,8 +481,11 @@ footer .legal{font-size:12px;color:var(--ink-3);margin-top:14px;max-width:90ch}
   .band h2{padding-left:0;margin-top:26px}
   .titlezone{padding:28px 22px 24px;margin-top:20px}
   .weeks,.cases,.lab-list{grid-template-columns:1fr}
-  .cost .cr{grid-template-columns:1fr 108px;gap:4px}
-  .cost .cr .tot{grid-column:2;text-align:left}
+  /* ≤560：成本表改单列堆叠。金额列译文最长可到 ~200px，两列无论怎么分都会顶破；
+     表头在单列下失去列对应关系，一并隐藏。 */
+  .cost-h,.cost .ch{display:none}
+  .cost .cr,.cost-r{grid-template-columns:1fr;gap:2px;padding:11px 0}
+  .cost .cr .tot,.cost-r .tot{grid-column:auto;text-align:left;white-space:normal}
   .flow .fa{display:none}
   .flow .fl{flex:1 1 44%;border-bottom:1px solid var(--line-soft)}
   .warnline{flex-direction:column;gap:8px}

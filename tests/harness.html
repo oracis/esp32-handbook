@@ -370,6 +370,43 @@
       }
       click($('#langMenu [data-lang="zh-CN"]'));
       step();
+    },
+
+    /* 12. 窄屏 / 中屏不许横向滚动：译文最长的语种 × 375（实际最小视口）和 900。
+       修复前 ru@375 被撑到 482px，来自三处：.notes3 三列没在 ≤900 并成一列、
+       金额列定宽 84px 却要装 185px 的译文、.vid-d 里 GPIO/EXTI/UART/... 长 token。
+       900 这一档专门盯金额列的下限，375 那一档盯整体堆叠。 */
+    function(next){
+      var NAS = ['zh-CN', 'ru', 'fr', 'pt'];
+      var NWS = [375, 900];
+      var plan = [];
+      NAS.forEach(function(lg){ NWS.forEach(function(w){ plan.push([lg, w]); }); });
+      var i = 0, bad = [], widths = {};
+      function step(){
+        if (i >= plan.length){
+          R.counts.narrow_cases = plan.length;
+          R.lists.narrow_widths = widths;
+          R.lists.narrow_bad = bad;
+          R.checks.narrow_no_overflow = bad.length === 0;
+          f.style.width = '1280px';
+          setTimeout(next, 100);
+          return;
+        }
+        var lg = plan[i][0], w = plan[i][1];
+        if (doc.documentElement.getAttribute('lang') !== lg){
+          click($('#langMenu [data-lang="' + lg + '"]'));
+        }
+        f.style.width = w + 'px';
+        setTimeout(function(){
+          var de = doc.documentElement;
+          var sw = de.scrollWidth, cw = de.clientWidth;
+          widths[lg + '@' + w] = sw + '/' + cw;
+          if (sw > cw + 1) bad.push(lg + '@' + w + ' ' + sw + '>' + cw);
+          i++;
+          step();
+        }, 60);
+      }
+      step();
     }
   ]);
 })();

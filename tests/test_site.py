@@ -835,6 +835,21 @@ class TestRuntime(unittest.TestCase):
                         "顶栏在某些语言/宽度下仍需横向滚动或被裁：%s"
                         % (self.R["lists"].get("nav_bad"),))
 
+    def test_narrow_no_horizontal_overflow(self):
+        """375px 与 900px 下页面不许横向滚动（ru/pt/fr 译文最长，最容易被撑破）。
+
+        修复前 ru@375 文档宽 482px（视口 360），三处源头：
+        - `.notes3` 三列在 ≤900 没并成一列，每列 ~120px 顶不住俄语长词；
+        - 金额列 `.tot` 定宽 84/110px 且 nowrap，译文最长 185–200px；
+        - `.vid-d` 里 `GPIO/EXTI/UART/Timer/LEDC/IIC/SPI/LCD/ADC` 这类无空格长 token。
+        """
+        self._skip_if_no_results()
+        self.assertEqual(self.R["counts"].get("narrow_cases"), 8, "应覆盖 4 语言 × 2 宽度")
+        self.assertTrue(self.R["checks"].get("narrow_no_overflow"),
+                        "窄屏仍要横向滚动：%s（实测 scrollWidth/clientWidth：%s）"
+                        % (self.R["lists"].get("narrow_bad"),
+                           self.R["lists"].get("narrow_widths")))
+
     def test_copy_button_label_localized(self):
         """复制按钮的「已复制」原来是脚本里写死的中文，切英文后点一次就变回中文。"""
         self._skip_if_no_results()
