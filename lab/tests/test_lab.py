@@ -7,14 +7,30 @@
 本脚本用本机 Chrome headless dump-dom 读回断言；正式访问零影响。
 """
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CHROME = r"C:/Program Files/Google/Chrome/Application/chrome.exe"
+CHROME_CANDIDATES = [
+    r"C:/Program Files/Google/Chrome/Application/chrome.exe",
+    r"C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
+    os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+]
+
+
+def chrome_path():
+    for p in CHROME_CANDIDATES:
+        if os.path.exists(p):
+            return p
+    return shutil.which("chrome") or shutil.which("chrome.exe")
+
+
+CHROME = chrome_path()
 LOCAL = (ROOT / "index.html").resolve().as_uri()
 LIVE = None
 
@@ -73,6 +89,7 @@ CASES = {
         R["zhTitle"] == "认识开发板", "简体中文" in R["zhBtn"],
         R["enTitle"] == "Meet the dev board", "English" in R["enBtn"],
         R["enTab"] == "Overview", R["enHead"] == "46 lessons",
+        R["codeEnNoCjk"] is True,
         R["backTitle"] == "认识开发板", R["backTab"] == "概述",
         R["saved"] == "zh", "err" not in R)),
     "e2e=cm":   dict(budget=4000, w=1440, h=900, expect=lambda R: (
@@ -96,7 +113,8 @@ CASES = {
     "e2e=route": dict(budget=7000, w=1440, h=900, expect=lambda R: (
         R["title39"].startswith("39 ·"), R["hashAfter"] == "#/lessons/39",
         R["title31en"].startswith("31 · RFID basics"),
-        R["lang31"] == "en", R["listMarked"] is True, "err" not in R)),
+        R["lang31"] == "en", R["listMarked"] is True,
+        R["shelfEnNoCjk"] is True, "err" not in R)),
     "e2e=all":  dict(budget=9000, w=1440, h=900, expect=lambda R: (
         R["count"] == 46, R["bad"] == [], R["missing"] == [], "err" not in R)),
     "e2e=m4p":  dict(budget=9000, w=1440, h=900, expect=lambda R: (
@@ -118,13 +136,15 @@ CASES = {
     "e2e=wb-peri": dict(budget=7000, w=1440, h=900, expect=lambda R: (
         R["modeWB"] is True, R["mounted"] is True, R["mountedCard"] == 1,
         R["peri3d"] == 1, R["peri2"] == 2, R["periCleared"] == 0,
-        R["backCourse"] is True, "err" not in R)),
+        R["pinChanged"] is True, R["backCourse"] is True, "err" not in R)),
 }
 
 _cache = {}
 
 
 def run_case(q, budget, w, h, base=None):
+    if not CHROME:
+        raise unittest.SkipTest("本机无 Chrome，跳过实验室运行时测试")
     base = base or LOCAL
     key = (q, w, base)
     if key in _cache:
@@ -137,10 +157,12 @@ def run_case(q, budget, w, h, base=None):
     dom = p.stdout.decode("utf-8", "ignore")
     m = re.search(r"<title>(.*?)</title>", dom)
     title = m.group(1) if m else ""
+    err = re.search(r'<body[^>]*\bdata-err="([^"]*)"', dom)
+    if err:
+        raise AssertionError(f"用例 {q} 页面出现未捕获 JS 错误：{err.group(1)}")
     if not (title.startswith("AUDIT ") or title.startswith("PLAY ") or title.startswith("E2E ")):
         raise AssertionError(
-            f"用例 {q} 未返回自检结果（title={title[:60] or '空'}，"
-            f"data-err={bool(re.search(r'<body[^>]*data-err', dom))}）")
+            f"用例 {q} 未返回自检结果（title={title[:60] or '空'}）")
     R = json.loads(title.split(" ", 1)[1])
     _cache[key] = R
     return R
@@ -161,6 +183,31 @@ def _mk(name, cfg):
 
 for _name, _cfg in CASES.items():
     _mk(_name, _cfg)
+
+
+class TestBuildContracts(unittest.TestCase):
+    """单文件产物的 bundle 结构与降级契约。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.src = (ROOT / "index.html").read_text(encoding="utf-8")
+
+    def test_bundle_markers_are_siblings(self):
+        b3s, b3e = "<!-- BOARD3D_BUNDLE:START -->", "<!-- BOARD3D_BUNDLE:END -->"
+        wbs, wbe = "<!-- WORKBENCH_BUNDLE:START -->", "<!-- WORKBENCH_BUNDLE:END -->"
+        for marker in (b3s, b3e, wbs, wbe):
+            self.assertEqual(self.src.count(marker), 1, marker)
+        self.assertLess(self.src.index(b3e), self.src.index(wbs),
+                        "WORKBENCH marker 不能嵌套在 BOARD3D 区块内")
+
+    def test_svg_fallback_exists_without_board3d(self):
+        self.assertIn('else document.body.classList.add("no3d")', self.src)
+        self.assertIn('body.no3d #board{opacity:1;pointer-events:auto}', self.src)
+
+    def test_keyboard_contract_present(self):
+        self.assertIn('el.setAttribute("tabindex", "0")', self.src)
+        self.assertRegex(self.src, r'\.tabIndex\s*=\s*0')
+        self.assertIn('e.key !== "Tab"', self.src)
 
 
 class TestLive(unittest.TestCase):

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
-"""把 3D 模块与工作台解释器打包成 IIFE 并内联进 lab/index.html。
-可重复运行：只替换各自 marker 之间的内容。
+"""把 3D 模块与工作台解释器打包成 IIFE 并内联进单文件 lab/index.html。
+
+两个模块的 marker 必须是互不嵌套的兄弟节点。旧版本曾把 WORKBENCH marker 嵌在
+BOARD3D marker 内，导致单独运行 build_3d.py 时工作台 bundle 被整段删除。
+本脚本会先清除所有旧模块块，再按固定顺序重新插入，顺便修复这种历史嵌套。
 用法：python tools/build_all.py
 """
 import re
@@ -33,24 +36,47 @@ def bundle(src_name, out_name, probe):
     return re.sub(r"</script", r"<\\/script", js, flags=re.I)
 
 
+def strip_module(src, start, end):
+    """删除一个模块的旧块；若 marker 嵌套，也会连同内层一起清掉。"""
+    while start in src or end in src:
+        a = src.find(start)
+        b = src.find(end)
+        if a < 0 or b < 0 or b < a:
+            raise SystemExit(f"模块 marker 不配对：{start} / {end}")
+        src = src[:a] + src[b + len(end):]
+    return src
+
+
 def main():
     src = PAGE.read_text(encoding="utf-8")
+    blocks = []
     for src_name, out_name, start, end, probe in MODULES:
         js = bundle(src_name, out_name, probe)
-        block = start + "\n<script>\n" + js + "\n</script>\n" + end
-        if start in src and end in src:
-            a, b = src.index(start), src.index(end) + len(end)
-            src = src[:a] + block + src[b:]
-            action = "replaced"
-        else:
-            marker = "<script>\n"
-            i = src.index(marker)
-            src = src[:i] + block + "\n" + src[i:]
-            action = "inserted"
-        print(f"{src_name}: {action}, {len(js.encode())} bytes JS")
-    with open(PAGE, "w", encoding="utf-8", newline="") as f:
-        f.write(src)
-    print(f"page {PAGE.stat().st_size} bytes")
+        src = strip_module(src, start, end)
+        blocks.append(start + "\n<script>\n" + js + "\n</script>\n" + end)
+        print(f"{src_name}: rebuilt, {len(js.encode())} bytes JS")
+
+    # 旧页面把两个 bundle 放在第一段可执行 script 前；保持这个位置，语义最稳定。
+    marker = "<script>"
+    i = src.find(marker)
+    if i < 0:
+        i = src.rfind("</body>")
+        if i < 0:
+            raise SystemExit("页面找不到 script 或 </body>，无法插入 bundle")
+    # 固定插入点两侧的换行数量，保证重复构建字节级幂等。
+    prefix = src[:i].rstrip("\n")
+    suffix = src[i:].lstrip("\n")
+    src = prefix + "\n" + "\n".join(blocks) + "\n" + suffix
+
+    # 结构守卫：两个 marker 各出现一次，且 BOARD3D 整段必须在 WORKBENCH 之前结束。
+    for _src_name, _out_name, start, end, _probe in MODULES:
+        if src.count(start) != 1 or src.count(end) != 1:
+            raise SystemExit(f"重建后 marker 数量异常：{start}")
+    if not (src.index(MODULES[0][3]) < src.index(MODULES[1][2])):
+        raise SystemExit("重建后 bundle marker 仍然嵌套或顺序错误")
+
+    PAGE.write_text(src, encoding="utf-8", newline="")
+    print(f"page {PAGE.stat().st_size} bytes; bundle markers normalized")
 
 
 if __name__ == "__main__":

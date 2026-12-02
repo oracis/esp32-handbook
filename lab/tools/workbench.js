@@ -30,8 +30,17 @@ function tokenize(src){
     if (c === '"' || c === "'"){
       const q = c; let s = ''; i++;
       while (i < n && src[i] !== q){
-        if (src[i] === '\\' && i + 1 < n){ s += src[i+1]; i += 2; }
-        else { s += src[i]; i++; }
+        if (src[i] === '\\' && i + 1 < n){
+          const e = src[i+1];
+          const escapes = { n:'\n', r:'\r', t:'\t', b:'\b', f:'\f', v:'\v', '0':'\0', '\\':'\\', '"':'"', "'":"'" };
+          if (Object.prototype.hasOwnProperty.call(escapes, e)){ s += escapes[e]; i += 2; }
+          else if (e === 'x' && /[0-9a-fA-F]/.test(src[i+2] || '')){
+            s += String.fromCharCode(parseInt(src.slice(i+2, i+4), 16)); i += 4;
+          } else {
+            // 未知转义保留原字符，避免把 \q 静默变成 q。
+            s += '\\' + e; i += 2;
+          }
+        } else { s += src[i]; i++; }
       }
       i++; out.push({ t:'str', v:s }); continue;
     }
@@ -291,7 +300,7 @@ function compile(src, host, opts){
     if (funcs[name]) return invoke(funcs[name], args);
     const fn = host.api && host.api[name];
     if (typeof fn === 'function') return fn.apply(null, args);
-    if (BUILTINS.has(name)) return 0;             // 未接线的 API 静默返回
+    if (BUILTINS.has(name)) throw new Error('当前工作台未实现 ' + name + '()，请先用课程模式查看仿真');
     throw new Error('未定义的函数 ' + name + '()');
   }
 
@@ -367,17 +376,18 @@ function compile(src, host, opts){
     finally { f.params.forEach(pn => { if (saved[pn] === undefined) delete env[pn]; else env[pn] = saved[pn]; }); }
     return result;
   }
+  // 必须在顶层初始化之前定义：全局声明里的除法也会经过 bdiv。
+  const bdiv = (a, b) => b === 0 ? 0 : a / b;
   // 顶层全局变量初始化（如 int counter=0;），只执行一次
   (function initGlobals(){
     const initNodes = ast.body.filter(n => n.k === 'decl' || n.k === 'assign' || n.k === 'expr');
-    try { execNodesAtTop(initNodes); } catch (e) { throw e; }
+    execNodesAtTop(initNodes);
   })();
   function execNodesAtTop(nodes){
     // 复用 invoke 的执行体：造一个零参函数包住顶层语句
     const wrapper = { params: [], body: { k:'block', body: nodes } };
     invoke(wrapper, []);
   }
-  const bdiv = (a, b) => b === 0 ? 0 : a / b;
 
   function evalNode(node, env){
     if (node === null || node === undefined) return 0;
@@ -386,7 +396,7 @@ function compile(src, host, opts){
       case 'var': {
         if (node.name in env) return env[node.name];
         if (node.name in scope) return scope[node.name];
-        return 0;
+        throw new Error('未定义的变量 ' + node.name);
       }
       case 'bin': {
         if (node.op === '&&'){ const a = evalNode(node.a, env); return a && evalNode(node.b, env) ? 1 : 0; }

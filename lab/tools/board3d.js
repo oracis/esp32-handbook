@@ -322,16 +322,35 @@ function setPeripheral(id, level){
   p.glow.opacity = 0.03 + 0.55 * v;
   return true;
 }
+function disposeObject(root){
+  if (!root) return;
+  root.traverse(obj => {
+    if (obj.geometry && obj.geometry.dispose) obj.geometry.dispose();
+    const mats = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
+    mats.forEach(mat => {
+      if (!mat) return;
+      Object.keys(mat).forEach(key => {
+        const value = mat[key];
+        if (value && value.isTexture && value.dispose) value.dispose();
+      });
+      if (mat.dispose) mat.dispose();
+    });
+  });
+}
 function removePeripheral(id){
   const p = peripherals[id];
   if (!p || !peripheralGroup) return false;
   peripheralGroup.remove(p.group);
+  disposeObject(p.group);
   delete peripherals[id];
   return true;
 }
 function clearPeripherals(){
   if (!peripheralGroup) return;
-  Object.keys(peripherals).forEach(id => peripheralGroup.remove(peripherals[id].group));
+  Object.keys(peripherals).forEach(id => {
+    peripheralGroup.remove(peripherals[id].group);
+    disposeObject(peripherals[id].group);
+  });
   peripherals = {};
 }
 
@@ -398,6 +417,26 @@ function bindInput(){
   canvas.addEventListener('dblclick', () => {
     document.getElementById('board').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
   });
+  canvas.addEventListener('keydown', ev => {
+    const rotate = { ArrowLeft:[-0.12,0], ArrowRight:[0.12,0], ArrowUp:[0,-0.08], ArrowDown:[0,0.08] };
+    if (rotate[ev.key]){
+      ev.preventDefault();
+      yaw += rotate[ev.key][0];
+      pitch = MathUtils.clamp(pitch + rotate[ev.key][1], 0.12, 1.42);
+      updateCamera();
+    } else if (ev.key === '+' || ev.key === '=' || ev.key === '-'){
+      ev.preventDefault();
+      document.getElementById('board').dispatchEvent(new WheelEvent('wheel', {
+        deltaY: ev.key === '-' ? 120 : -120, clientX: 0, clientY: 0,
+        bubbles: true, cancelable: true
+      }));
+    } else if (ev.key === 'Enter' || ev.key === ' '){
+      ev.preventDefault();
+      const part = hit({ clientX: canvas.getBoundingClientRect().left + canvas.clientWidth / 2,
+                         clientY: canvas.getBoundingClientRect().top + canvas.clientHeight / 2 });
+      if (part && cbPick) cbPick(part, null);
+    }
+  });
   ro = new ResizeObserver(resize);
   ro.observe(box);
 }
@@ -413,7 +452,9 @@ function init(container){
     box = container;
     canvas = document.createElement('canvas');
     canvas.id = 'board3d';
-    canvas.setAttribute('aria-label', 'ESP32 DevKitC-1 3D model');
+    canvas.tabIndex = 0;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', 'ESP32 DevKitC-1 3D model. Drag or use arrow keys to rotate; plus and minus to zoom.');
     box.appendChild(canvas);
     renderer = new WebGLRenderer({ canvas: canvas, antialias: true, alpha: false,
                                    powerPreference: 'high-performance' });
